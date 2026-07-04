@@ -166,10 +166,14 @@ def api_load_documents():
         loaded_count = 0
         failed_docs = []
 
-        doc_manager.loaded_documents.clear()
-        doc_manager.search_cache.clear()
-
+        # doc_manager is shared by ALL users — never clear it here, or one
+        # user's selection would unload documents for everyone. Per-request
+        # scoping happens in chat via the selected_documents filter; this
+        # endpoint only ensures the requested documents are in memory.
         for doc_name in document_names:
+            if doc_name in doc_manager.loaded_documents:
+                loaded_count += 1
+                continue
             folder_path = os.path.join(app_config.EMBEDDINGS_DIR, doc_name)
             if os.path.exists(folder_path):
                 try:

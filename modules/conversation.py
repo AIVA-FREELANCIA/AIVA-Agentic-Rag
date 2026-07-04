@@ -95,13 +95,6 @@ class EnhancedConversationContext:
 
     def get_enhanced_context_for_query(self, query, force: bool = False):
         """Return conversation context with intelligent follow-up detection"""
-        try:
-            if not force:
-                if len(self.conversation_history) >= 1:
-                    pass
-        except Exception:
-            pass
-
         if not self.conversation_history:
             if self.user_memory:
                 mem_lines = ["=== MEMORY ==="]
@@ -180,8 +173,13 @@ class EnhancedConversationContext:
             (r'([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\s+is\s+(?:identified\s+as|mentioned\s+as)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)', 'person_role'),
         ]
         
+        # NOTE: no re.IGNORECASE here — the patterns rely on capitalization
+        # ([A-Z][a-z]+) to identify proper nouns. Case-insensitive matching
+        # turns nearly every "<word> is <word>" in an answer into a stored
+        # "fact", which check_facts_before_search() then returns instead of
+        # doing real retrieval.
         for pattern, pattern_type in patterns:
-            matches = re.findall(pattern, answer, re.IGNORECASE)
+            matches = re.findall(pattern, answer)
             for match in matches:
                 if pattern_type == 'person_role':
                     person, role = match
@@ -252,8 +250,11 @@ class EnhancedConversationContext:
         
         follow_up_indicators = ['it', 'this', 'that', 'the above', 'previous', 'mentioned', 'same']
         query_lower = query.lower()
-        
-        if any(indicator in query_lower for indicator in follow_up_indicators):
+
+        # Match whole words only — a plain substring test makes 'it' match
+        # "with", "item", etc., biasing search order on nearly every query.
+        if any(re.search(rf'\b{re.escape(indicator)}\b', query_lower)
+               for indicator in follow_up_indicators):
             return True
             
         if len(query.split()) <= 3 and self.query_patterns:

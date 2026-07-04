@@ -4,20 +4,7 @@ Response generation and streaming module.
 Handles prompt generation and response streaming.
 """
 
-import json
-import time
 import re
-
-
-class EnhancedStreamingCallback:
-    """Simple streaming callback for Flask"""
-    def __init__(self):
-        self.text = ""
-        self.is_streaming = False
-
-    def reset(self):
-        self.text = ""
-        self.is_streaming = False
 
 
 def generate_prompt_based_on_mode(search_mode, bot_name, user_message, combined_context, 
@@ -135,38 +122,6 @@ def build_context_from_results(search_results, max_results=8, is_fast=False):
         context_parts.append(f"[Source: {doc_name} | Page: {page_num} | Type: {doc_type}]\n{snippet}")
     
     return "\n\n".join(context_parts)
-
-
-def generate_stream_response(llm, prompt, search_results, start_time, max_sources=6):
-    """Generate streaming response tokens"""
-    try:
-        # Stream tokens from model
-        for chunk in llm.stream(prompt):
-            yield f"data: {json.dumps({'type': 'token', 'content': str(chunk)})}\n\n"
-        
-        # Format and send sources
-        formatted_sources = format_sources_for_response(search_results, max_sources)
-        total_time = round(time.time() - start_time, 2)
-        yield f"data: {json.dumps({'type': 'done', 'sources': formatted_sources, 'processing_time': total_time})}\n\n"
-        
-    except Exception as e:
-        yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
-
-
-def generate_casual_stream_response(response_text, start_time):
-    """Generate streaming response for casual conversation"""
-    try:
-        yield ": ping\n\n"
-        yield f"data: {json.dumps({'type': 'status', 'message': 'responding'})}\n\n"
-        
-        words = response_text.split()
-        for i, word in enumerate(words):
-            yield f"data: {json.dumps({'type': 'token', 'content': word + (' ' if i < len(words) - 1 else '')})}\n\n"
-        
-        yield f"data: {json.dumps({'type': 'done', 'sources': [], 'processing_time': round(time.time() - start_time, 2)})}\n\n"
-        
-    except Exception as e:
-        yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
 
 
 def detect_follow_up_query(query: str) -> bool:

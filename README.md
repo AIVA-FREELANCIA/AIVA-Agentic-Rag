@@ -20,13 +20,11 @@ A comprehensive Knowledge Base Bot that leverages RAG (Retrieval Augmented Gener
 KB-Bot/
 ├── app.py                          # Flask application entry point
 ├── config.py                       # Configuration & dependencies
-├── rag_system.py                  # RAG query interface & context management
 ├── unified_document_processor.py  # Document processing pipeline
 ├── routes/
 │   ├── auth_routes.py            # Authentication endpoints
 │   ├── chat_routes.py            # Chat/Q&A endpoints
 │   ├── document_routes.py        # Document upload/management
-│   ├── embedding_routes.py       # Embedding generation
 │   └── system_routes.py          # System info endpoints
 ├── modules/
 │   ├── document_manager.py       # Document loading & FAISS operations
@@ -217,10 +215,8 @@ ollama pull tinyllama
 requirements.txt        # Python dependencies
 config.py              # Configuration & setup
 app.py                 # Main Flask app
-rag_system.py          # RAG core logic
 unified_document_processor.py  # Document handling
 app_state.py           # Global app state
-init_check.py          # Initialization checks
 ```
 
 ## Dependencies Highlights

@@ -272,13 +272,6 @@ def validate_designation(designation):
     return designation in access_data
 
 
-def check_document_access(designation, document_names):
-    """Check if user has access to specified documents"""
-    user_access = get_user_access(designation)
-    unauthorized = [doc for doc in document_names if doc not in user_access]
-    return len(unauthorized) == 0, unauthorized
-
-
 def set_user_session(designation):
     """Set user session data"""
     session['user_designation'] = designation

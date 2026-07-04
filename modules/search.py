@@ -146,8 +146,10 @@ def analyze_query_intent(query: str) -> dict:
     """Analyze query to determine search strategy"""
     query_lower = query.lower()
 
+    # Whole-word matching only — a substring test makes 'hi' match "this",
+    # "shipping", "hierarchy", … and misclassifies real queries as casual.
     casual_indicators = ['hi', 'hello', 'hey', 'how are you', 'thank you', 'bye', 'goodbye']
-    if any(indicator in query_lower for indicator in casual_indicators):
+    if any(re.search(rf'\b{re.escape(indicator)}\b', query_lower) for indicator in casual_indicators):
         return {
             'type': 'casual_conversation',
             'is_specific_search': False,
@@ -328,43 +330,3 @@ def analyze_query_for_page_number(query: str) -> dict:
     return {"is_page_specific": False, "page_number": None}
 
 
-def expand_query_for_fallback(query: str) -> str:
-    """Expand query with broader terms for fallback search"""
-    query_lower = query.lower()
-
-    expansions = {
-        'who': 'person name title role position',
-        'what': 'information details data content',
-        'when': 'date time schedule timeline',
-        'where': 'location place office address',
-        'how': 'method process procedure way',
-        'why': 'reason cause purpose explanation',
-        'manager': 'supervisor lead director head',
-        'svp': 'senior vice president executive',
-        'table': 'list data information chart',
-        'details': 'information specifics data facts'
-    }
-
-    expanded_terms = []
-    for word, expansion in expansions.items():
-        if word in query_lower:
-            expanded_terms.append(expansion)
-
-    if expanded_terms:
-        return f"{query} {' '.join(expanded_terms)}"
-
-    return query
-
-
-def filter_high_confidence_results(results: list, threshold: float = HIGH_CONFIDENCE_THRESHOLD) -> list:
-    """
-    Return only those results whose relevance_score >= threshold.
-    We use this for:
-      - selecting images to display
-      - selecting sources to show in the UI
-    """
-    return [
-        doc for doc in results
-        if doc.metadata.get('relevance_score', 0.0) >= threshold
-        or doc.metadata.get('high_confidence_match', False)
-    ]

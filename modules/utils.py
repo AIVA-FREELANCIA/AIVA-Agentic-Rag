@@ -49,25 +49,6 @@ def format_loaded_documents_response(doc_manager, selected: list = None) -> str:
     return "Loaded documents: " + ", ".join(names)
 
 
-def format_document_info(doc_name: str, doc_manager) -> str:
-    """Format detailed information about a document"""
-    if not doc_manager or doc_name not in doc_manager.loaded_documents:
-        return f"Document '{doc_name}' not found"
-    
-    info = doc_manager.loaded_documents[doc_name]
-    meta = info.get('metadata', {})
-    stats = info.get('statistics', {})
-    
-    title = meta.get('title', doc_name)
-    author = meta.get('author', 'Unknown')
-    pages = meta.get('total_pages', 0)
-    chunks = stats.get('chunks', 0)
-    images = stats.get('images', 0)
-    tables = stats.get('tables', 0)
-    
-    return f"- {doc_name} (Title: {title}, Author: {author}, Pages: {pages}, Chunks: {chunks}, Images: {images}, Tables: {tables})"
-
-
 def get_document_statistics(doc_manager):
     """Get statistics for all loaded documents"""
     if not doc_manager or not doc_manager.loaded_documents:
