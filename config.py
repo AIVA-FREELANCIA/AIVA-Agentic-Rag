@@ -179,7 +179,9 @@ class RAGConfig:
     # Primary LLM – LM Studio (local)
     LLM_MODEL = os.getenv("LLM_MODEL", "google/gemma-4-12b-qat")
     LLM_DISPLAY_NAME = os.getenv("LLM_DISPLAY_NAME", "AIVA-1-12B")
-    LM_STUDIO_MAX_TOKENS = int(os.getenv("LM_STUDIO_MAX_TOKENS", "512"))
+    # 512 truncated answers mid-sentence; Groq's gpt-oss-20b also spends
+    # reasoning tokens from this same budget, so keep plenty of headroom.
+    LM_STUDIO_MAX_TOKENS = int(os.getenv("LM_STUDIO_MAX_TOKENS", "2048"))
     LM_STUDIO_BASE_URL = os.getenv("LM_STUDIO_BASE_URL", "http://localhost:1234")
     # Fallback LLM – Groq cloud (used when LM Studio is offline)
     GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
