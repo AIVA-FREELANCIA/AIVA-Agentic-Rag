@@ -59,7 +59,6 @@ def login():
     try:
         return render_template(
             'aiva_login.html',
-            google_client_id=os.environ.get('GOOGLE_CLIENT_ID', ''),
             cognito_enabled=cognito.is_configured(),
         )
     except Exception as e:
