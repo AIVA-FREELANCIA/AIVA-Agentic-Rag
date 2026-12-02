@@ -377,6 +377,21 @@
       padding: 3px 6px;
       opacity: .85;
     }
+    /* ── Notebook upload / index status (ui-index-status) ── */
+    .nb-status {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 10.5px; line-height: 1.35;
+      padding: 2px 10px 6px 34px;
+      color: var(--green);
+    }
+    .nb-status.err { color: var(--danger); align-items: flex-start; }
+    .nb-status .nb-prog {
+      flex: 1; height: 3px; border-radius: 2px; min-width: 40px;
+      background: rgba(255,255,255,.08); overflow: hidden;
+    }
+    .nb-status .nb-prog > i { display: block; height: 100%; background: var(--green); transition: width .15s; }
+    /* ── end notebook upload / index status ── */
+
     .spin {
       width: 8px; height: 8px;
       border: 1.5px solid var(--green);
@@ -1450,6 +1465,7 @@ function toggleTheme() {
 // ─────────────────────────────────────────────
 let notebooks      = [];      // [{id, name, sources, is_indexed, index_status, ...}]
 let activeNbId     = null;    // null = general mode
+const uploadProgress = {};    // nbId -> {i, n, pct}: per-notebook upload progress
 let uploadTargetId = null;    // notebook receiving the next file upload
 let waiting        = false;
 let _pollTimer     = null;
@@ -1499,6 +1515,24 @@ function statusBadge(nb) {
   return                        { label: '— Pending',  cls: 'badge-pending',  spin: false };
 }
 
+function nbStatusHtml(nb) {
+  const up = uploadProgress[nb.id];
+  if (up) {
+    const pct = Math.round(up.pct || 0);
+    return `<div class="nb-status"><div class="spin"></div><span>Uploading ${up.i} of ${up.n}${pct ? ` · ${pct}%` : '…'}</span><div class="nb-prog"><i style="width:${pct}%"></i></div></div>`;
+  }
+  const st = nb.index_status || (nb.is_indexed ? 'indexed' : 'pending');
+  if (st === 'indexing') return `<div class="nb-status"><div class="spin"></div><span>Indexing…</span></div>`;
+  if (st === 'failed') return `<div class="nb-status err"><span>⚠</span><span>${esc(nb.index_error || 'Indexing failed. Try again or upload a different file.')}</span></div>`;
+  return '';
+}
+
+function refreshNbStatus(nbId) {
+  const el = document.getElementById(`nbstat-${eid(nbId)}`);
+  const nb = notebooks.find(n => n.id === nbId);
+  if (el && nb) el.innerHTML = nbStatusHtml(nb);
+}
+
 function makeNbItem(nb) {
   const srcFiles = (nb.sources || []).filter(s => s.type === 'file');
   const srcUrls  = (nb.sources || []).filter(s => s.type === 'url');
@@ -1523,9 +1557,8 @@ function makeNbItem(nb) {
         <button class="nb-act del" title="Delete" onclick="deleteNb('${nb.id}',event)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
       </div>
     </div>
+    <div id="nbstat-${eid(nb.id)}">${nbStatusHtml(nb)}</div>
     <div class="nb-sources" id="nbsrc-${eid(nb.id)}">
-      ${st === 'indexing' ? `<div class="nb-indexing"><div class="spin"></div> Indexing…</div>` : ''}
-      ${st === 'failed'   ? `<div class="nb-indexing" style="color:var(--danger)">⚠ Index failed — try re-uploading</div>` : ''}
       ${srcFiles.map(s => `
         <div class="nb-src-item">
           <span>${fileIcon(s.value)}</span>
@@ -1894,13 +1927,17 @@ async function handleFiles(e) {
   if (!files.length) return;
   const tid = uploadTargetId;
 
-  for (const file of files) {
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
     if (tid) {
+      uploadProgress[tid] = { i: i + 1, n: files.length, pct: 0 };
+      refreshNbStatus(tid);
       await uploadToNotebook(file, tid);
     } else {
       await uploadGeneral(file);
     }
   }
+  if (tid) delete uploadProgress[tid];
   await loadNotebooks();
   pollIndexStatus();
 }
@@ -1911,9 +1948,24 @@ async function uploadToNotebook(file, nbId) {
   try {
     const fd = new FormData();
     fd.append('file', file);
-    const r = await fetch(`/api/agents/${nbId}/upload-source`, { method: 'POST', body: fd });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || 'Upload failed');
+    const { ok, d } = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `/api/agents/${nbId}/upload-source`);
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && uploadProgress[nbId]) {
+          uploadProgress[nbId].pct = ev.loaded / ev.total * 100;
+          refreshNbStatus(nbId);
+        }
+      };
+      xhr.onload = () => {
+        let d = {};
+        try { d = JSON.parse(xhr.responseText); } catch (_) {}
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, d });
+      };
+      xhr.onerror = () => reject(new Error('Network error'));
+      xhr.send(fd);
+    });
+    if (!ok) throw new Error(d.error || 'Upload failed');
     sysMsg(`✅ "${file.name}" added — indexing in background`);
   } catch(ex) {
     sysMsg(`⚠️ Upload failed: ${ex.message}`);
