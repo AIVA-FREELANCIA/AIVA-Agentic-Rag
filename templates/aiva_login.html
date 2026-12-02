@@ -83,7 +83,14 @@
   .btn-google { background: var(--surface-1); color: var(--text); font-weight: 500; border: 1px solid var(--line-strong); }
   .btn-google:hover { background: var(--surface-2); }
   .btn-google svg { width: 18px; height: 18px; }
-  .auth-pair { margin-top: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tabs { margin-top: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tab { text-decoration: none; transition: background-color .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease); }
+  .tab:not(.is-active) { background: transparent; color: var(--text-2); border-color: var(--line-strong); font-weight: 500; }
+  .tab:not(.is-active):hover { background: var(--surface-2); color: var(--text); }
+  .swap { transition: opacity .16s ease, transform .16s ease; }
+  .swap.out { opacity: 0; transform: translateY(6px); }
+  .swap.in { animation: rise .26s var(--ease) both; }
+  .google-wrap { margin-top: 24px; }
   .divider { display: flex; align-items: center; gap: 12px; margin: 28px 0; font-size: 12.5px; color: var(--text-3); }
   .divider::before, .divider::after { content: ""; height: 1px; flex: 1; background: var(--line); }
   .fields { display: grid; gap: 16px; }
@@ -105,7 +112,7 @@
     .mobile-lockup { display: flex; }
     .form-side { padding: 64px 16px 40px; align-items: flex-start; }
   }
-  @media (prefers-reduced-motion: reduce) { .form-wrap { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .form-wrap, .swap.in { animation: none; } .swap { transition: none; } }
 </style>
 </head>
 <body>
@@ -138,40 +145,39 @@
         <div class="name">AIVA Agentic RAG</div>
       </div>
 
-      <h1 class="font-display">Welcome back</h1>
-      <p class="subtitle">Sign in to open your AIVA workspace.</p>
-
-      {% if cognito_enabled %}
-      <div class="auth-pair">
-        <a class="btn btn-primary" id="cognitoBtn" href="{{ url_for('auth.cognito_login') }}" style="text-decoration:none">Sign in</a>
-        <a class="btn btn-primary" id="signupBtn" href="{{ url_for('auth.cognito_login', mode='signup') }}" style="text-decoration:none">Sign up</a>
+      <div class="tabs" role="tablist" aria-label="Sign in or sign up">
+        <button type="button" class="btn btn-primary tab is-active" id="tabIn" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" class="btn btn-primary tab" id="tabUp" role="tab" aria-selected="false">Sign up</button>
       </div>
-      {% endif %}
 
-      {% if cognito_enabled %}
-      <div class="google-wrap" style="margin-top:12px">
-        <a class="btn btn-google" id="googleBtn" href="{{ url_for('auth.cognito_login', provider='google') }}" style="text-decoration:none">
-          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.4 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.7-6c-2.1 1.4-4.8 2.3-7.8 2.3-6.3 0-11.6-3.9-13.5-9.4l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>
-          Continue with Google
-        </a>
-      </div>
-      {% endif %}
+      <div class="swap" id="swap">
+        <h1 class="font-display" id="viewTitle">Welcome back</h1>
+        <p class="subtitle" id="viewSub">Sign in to open your AIVA workspace.</p>
 
-      <div class="divider">or with username</div>
-
-      <form id="authForm" autocomplete="on" novalidate>
-        <div class="fields">
-          <label class="field" for="username"><span class="lbl">Username</span>
-            <input id="username" name="username" type="text" placeholder="Your username" autocomplete="username" required/>
-          </label>
-          <label class="field" for="password"><span class="lbl">Password</span>
-            <input id="password" name="password" type="password" placeholder="Your password" autocomplete="current-password" required/>
-          </label>
+        {% if cognito_enabled %}
+        <div class="google-wrap">
+          <a class="btn btn-google" id="googleBtn" href="{{ url_for('auth.cognito_login', provider='google') }}" style="text-decoration:none">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.4 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.7-6c-2.1 1.4-4.8 2.3-7.8 2.3-6.3 0-11.6-3.9-13.5-9.4l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>
+            Continue with Google
+          </a>
         </div>
-        <div class="error-box" id="errorBox" role="alert"></div>
-        <button class="btn btn-primary" id="submitBtn" type="submit">Login</button>
-        <p class="switch"><button id="modeSwitch" type="button">Sign up</button></p>
-      </form>
+        <div class="divider">or with username</div>
+        {% endif %}
+
+        <form id="authForm" autocomplete="on" novalidate>
+          <div class="fields">
+            <label class="field" for="username"><span class="lbl">Username</span>
+              <input id="username" name="username" type="text" placeholder="Your username" autocomplete="username" required/>
+            </label>
+            <label class="field" for="password"><span class="lbl">Password</span>
+              <input id="password" name="password" type="password" placeholder="Your password" autocomplete="current-password" required/>
+            </label>
+          </div>
+          <div class="error-box" id="errorBox" role="alert"></div>
+          <button class="btn btn-primary" id="submitBtn" type="submit">Login</button>
+          <p class="switch"><button id="modeSwitch" type="button">Create an account</button></p>
+        </form>
+      </div>
     </div>
   </main>
 </div>
@@ -200,13 +206,52 @@
   const modeBtn   = document.getElementById('modeSwitch');
   const errorBox  = document.getElementById('errorBox');
 
-  modeBtn.addEventListener('click', () => {
-    registerMode = !registerMode;
-    document.getElementById('password').autocomplete = registerMode ? 'new-password' : 'current-password';
-    btn.textContent      = registerMode ? 'Sign up' : 'Login';
-    modeBtn.textContent  = registerMode ? 'Already have an account? Login' : 'Sign up';
+  const VIEWS = {
+    signin: { title: 'Welcome back', sub: 'Sign in to open your AIVA workspace.', submit: 'Login',
+              switchText: 'Create an account', pwAuto: 'current-password', pwHint: 'Your password' },
+    signup: { title: 'Create your account', sub: 'Pick a username and password to get started.', submit: 'Sign up',
+              switchText: 'Already have an account? Sign in', pwAuto: 'new-password', pwHint: 'At least 8 characters' },
+  };
+  const swap = document.getElementById('swap');
+  const tabIn = document.getElementById('tabIn');
+  const tabUp = document.getElementById('tabUp');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function applyView(mode) {
+    const v = VIEWS[mode];
+    registerMode = mode === 'signup';
+    document.getElementById('viewTitle').textContent = v.title;
+    document.getElementById('viewSub').textContent = v.sub;
+    btn.textContent = v.submit;
+    modeBtn.textContent = v.switchText;
+    const pw = document.getElementById('password');
+    pw.autocomplete = v.pwAuto;
+    pw.placeholder = v.pwHint;
     errorBox.textContent = '';
-  });
+    [[tabIn, 'signin'], [tabUp, 'signup']].forEach(([t, m]) => {
+      t.classList.toggle('is-active', m === mode);
+      t.setAttribute('aria-selected', m === mode ? 'true' : 'false');
+    });
+    document.title = (registerMode ? 'Sign up' : 'Sign in') + ' - AIVA Agentic RAG';
+  }
+
+  function setMode(mode, push) {
+    if ((mode === 'signup') === registerMode) return;
+    if (push) history.replaceState(null, '', mode === 'signup' ? '#signup' : location.pathname + location.search);
+    if (reduceMotion) { applyView(mode); return; }
+    swap.classList.remove('in');
+    swap.classList.add('out');
+    setTimeout(() => {
+      applyView(mode);
+      swap.classList.remove('out');
+      swap.classList.add('in');
+    }, 160);
+  }
+
+  tabIn.addEventListener('click', () => setMode('signin', true));
+  tabUp.addEventListener('click', () => setMode('signup', true));
+  modeBtn.addEventListener('click', () => setMode(registerMode ? 'signin' : 'signup', true));
+  if (location.hash === '#signup') applyView('signup');
 
   async function postJSON(url, body) {
     const res = await fetch(url, {
