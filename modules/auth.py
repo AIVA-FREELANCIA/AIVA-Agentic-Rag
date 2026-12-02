@@ -136,7 +136,7 @@ _USERS_FILE = current_dir / "users.json"
 _users_lock = threading.Lock()
 
 _USERNAME_MIN, _USERNAME_MAX = 3, 32
-_PASSWORD_MIN = 6
+_PASSWORD_MIN = 8
 
 
 def _load_users() -> dict:

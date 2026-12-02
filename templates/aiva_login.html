@@ -160,18 +160,17 @@
       <div class="divider">or with username</div>
 
       <form id="authForm" autocomplete="on" novalidate>
-        <p class="notice">Username &amp; password login is coming soon. Please continue with <strong>Google</strong> above to sign in.</p>
-        <div class="fields fields-disabled">
+        <div class="fields">
           <label class="field" for="username"><span class="lbl">Username</span>
-            <input id="username" name="username" type="text" placeholder="Coming soon" autocomplete="username" disabled/>
+            <input id="username" name="username" type="text" placeholder="Your username" autocomplete="username" required/>
           </label>
           <label class="field" for="password"><span class="lbl">Password</span>
-            <input id="password" name="password" type="password" placeholder="Coming soon" autocomplete="current-password" disabled/>
+            <input id="password" name="password" type="password" placeholder="Your password" autocomplete="current-password" required/>
           </label>
         </div>
         <div class="error-box" id="errorBox" role="alert"></div>
-        <button class="btn btn-primary" id="submitBtn" type="submit" disabled style="opacity:.45;cursor:not-allowed;">Login</button>
-        <p class="switch"><button id="modeSwitch" type="button" style="opacity:.45;cursor:not-allowed;">Sign up</button></p>
+        <button class="btn btn-primary" id="submitBtn" type="submit">Login</button>
+        <p class="switch"><button id="modeSwitch" type="button">Sign up</button></p>
       </form>
     </div>
   </main>
@@ -201,13 +200,9 @@
   const modeBtn   = document.getElementById('modeSwitch');
   const errorBox  = document.getElementById('errorBox');
 
-  // Username/password login is disabled for now — Google Sign-In only.
-  const CREDENTIALS_DISABLED = true;
-  const disabledMsg = 'Username & password login is coming soon — please continue with Google.';
-
   modeBtn.addEventListener('click', () => {
-    if (CREDENTIALS_DISABLED) { errorBox.textContent = disabledMsg; return; }
     registerMode = !registerMode;
+    document.getElementById('password').autocomplete = registerMode ? 'new-password' : 'current-password';
     btn.textContent      = registerMode ? 'Sign up' : 'Login';
     modeBtn.textContent  = registerMode ? 'Already have an account? Login' : 'Sign up';
     errorBox.textContent = '';
@@ -227,7 +222,6 @@
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (CREDENTIALS_DISABLED) { errorBox.textContent = disabledMsg; return; }
     errorBox.textContent = '';
     btn.disabled = true;
     try {
