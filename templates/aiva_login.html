@@ -171,7 +171,7 @@
         </div>
         <div class="error-box" id="errorBox" role="alert"></div>
         <button class="btn btn-primary" id="submitBtn" type="submit" disabled style="opacity:.45;cursor:not-allowed;">Login</button>
-        <p class="switch"><button id="modeSwitch" type="button" style="opacity:.45;cursor:not-allowed;">Create an account</button></p>
+        <p class="switch"><button id="modeSwitch" type="button" style="opacity:.45;cursor:not-allowed;">Sign up</button></p>
       </form>
     </div>
   </main>
@@ -208,8 +208,8 @@
   modeBtn.addEventListener('click', () => {
     if (CREDENTIALS_DISABLED) { errorBox.textContent = disabledMsg; return; }
     registerMode = !registerMode;
-    btn.textContent      = registerMode ? 'Create account' : 'Login';
-    modeBtn.textContent  = registerMode ? 'Already have an account? Login' : 'Create an account';
+    btn.textContent      = registerMode ? 'Sign up' : 'Login';
+    modeBtn.textContent  = registerMode ? 'Already have an account? Login' : 'Sign up';
     errorBox.textContent = '';
   });
 
