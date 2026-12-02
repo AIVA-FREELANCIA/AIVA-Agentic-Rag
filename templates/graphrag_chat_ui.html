@@ -1272,6 +1272,7 @@
         <div class="u-avatar">{{ user_initial or 'A' }}</div>
         <span class="u-name">{{ user_name or 'AIVA User' }}</span>
       </div>
+      <button class="btn-logout" id="keysBtn" onclick="openKeys()">API keys</button>
       <button class="btn-logout"
         onclick="fetch('/api/logout',{method:'POST'}).finally(()=>{window.location.href='/login';})">
         Logout</button>
@@ -2383,5 +2384,82 @@ document.getElementById('srcEditorOverlay').addEventListener('click', function(e
 });
 </script>
 
+<style>
+#keysModal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:1000}
+#keysModal.open{display:flex}
+#keysModal .km{background:var(--rx-s1,#141414);color:var(--rx-t,#f5f5f5);border:1px solid var(--rx-line2,#333);border-radius:14px;padding:20px;width:min(460px,92vw);max-height:90vh;overflow:auto;font-size:14px}
+#keysModal h3{margin:0 0 6px;font-size:16px}
+#keysModal p{margin:0 0 12px;opacity:.7;font-size:13px}
+#keysModal label{display:block;margin:10px 0 4px;font-size:12px;opacity:.8}
+#keysModal input,#keysModal select{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--rx-line2,#333);background:var(--rx-s2,#1c1c1c);color:inherit;font:inherit}
+#keysModal .row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+#keysModal button{padding:7px 14px;border-radius:999px;border:1px solid var(--rx-line2,#333);background:var(--rx-s2,#1c1c1c);color:inherit;cursor:pointer;font:inherit}
+#keysModal button.pri{background:var(--rx-accent,#89aacc);color:#0a0a0a;border-color:transparent}
+#keysModal .saved{margin-top:14px;border-top:1px solid var(--rx-line2,#333);padding-top:10px}
+#keysModal .item{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;flex-wrap:wrap}
+#keysModal .item span{flex:1}
+#keysModal .msg{margin-top:10px;font-size:12px;min-height:16px}
+</style>
+<div id="keysModal" role="dialog" aria-modal="true" aria-label="API keys" onclick="if(event.target===this)closeKeys()">
+  <div class="km">
+    <h3>Your API keys</h3>
+    <p>Add a key and chat runs on it, so your usage is billed to you. Keys are stored encrypted and never shown again.</p>
+    <label for="kmProvider">Provider</label>
+    <select id="kmProvider" onchange="kmProviderChanged()"></select>
+    <div id="kmUrlWrap" style="display:none"><label for="kmUrl">Base URL (https, OpenAI-compatible)</label><input id="kmUrl" placeholder="https://api.example.com/v1"/></div>
+    <label for="kmModel">Model</label>
+    <input id="kmModel" placeholder="default"/>
+    <label for="kmKey">API key</label>
+    <input id="kmKey" type="password" autocomplete="off" placeholder="paste key"/>
+    <div class="row"><button class="pri" onclick="saveKey()">Save and use</button><button onclick="closeKeys()">Close</button></div>
+    <div class="msg" id="kmMsg"></div>
+    <div class="saved" id="kmSaved"></div>
+  </div>
+</div>
+<script>
+let _km = null;
+async function kmApi(url, method, body){
+  const r = await fetch(url,{method:method||'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+function kmMsg(t){document.getElementById('kmMsg').textContent=t||'';}
+async function openKeys(){
+  document.getElementById('keysModal').classList.add('open');
+  try{ _km = await kmApi('/api/user/llm-keys'); kmRender(); }catch(e){ kmMsg(e.message); }
+}
+function closeKeys(){document.getElementById('keysModal').classList.remove('open');}
+function kmEsc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function kmRender(){
+  const sel=document.getElementById('kmProvider'), keep=sel.value;
+  sel.innerHTML=_km.providers.map(p=>'<option value="'+p.id+'">'+kmEsc(p.label)+'</option>').join('');
+  if(keep) sel.value=keep;
+  kmProviderChanged();
+  if(!_km.enabled) kmMsg('Saving keys is not enabled on this server yet.');
+  const ids=Object.keys(_km.saved), box=document.getElementById('kmSaved');
+  if(!ids.length){box.innerHTML='<p>No saved keys. Chat uses the shared AIVA model.</p>';return;}
+  const label=id=>(_km.providers.find(p=>p.id===id)||{}).label||id;
+  box.innerHTML=ids.map(id=>{const k=_km.saved[id];
+    return '<div class="item"><span><b>'+kmEsc(label(id))+'</b> ····'+kmEsc(k.last4)+' · '+kmEsc(k.model)+(_km.active===id?' · <em>in use</em>':'')+'</span>'
+      +(_km.active===id?'':'<button onclick="kmUse(\''+id+'\')">Use</button>')
+      +'<button onclick="kmTest(\''+id+'\')">Test</button><button onclick="kmDel(\''+id+'\')">Remove</button></div>';}).join('')
+    +(_km.active?'<div class="item"><button onclick="kmUse(\'\')">Use shared AIVA model instead</button></div>':'');
+}
+function kmProviderChanged(){
+  const id=document.getElementById('kmProvider').value, p=_km.providers.find(x=>x.id===id)||{};
+  document.getElementById('kmUrlWrap').style.display=id==='custom'?'block':'none';
+  document.getElementById('kmModel').placeholder=p.default_model||'model id';
+}
+async function kmDo(fn){try{kmMsg('');_km=await fn();kmRender();}catch(e){kmMsg(e.message);}}
+function saveKey(){
+  const id=document.getElementById('kmProvider').value, key=document.getElementById('kmKey').value;
+  kmDo(async()=>{const j=await kmApi('/api/user/llm-keys/'+id,'PUT',{api_key:key,model:document.getElementById('kmModel').value,base_url:document.getElementById('kmUrl').value});
+    document.getElementById('kmKey').value='';kmMsg('Saved. Chat now uses this key.');return j;});
+}
+function kmUse(id){kmDo(()=>kmApi('/api/user/llm-keys/active','POST',{provider:id}));}
+function kmDel(id){kmDo(()=>kmApi('/api/user/llm-keys/'+id,'DELETE'));}
+async function kmTest(id){kmMsg('Testing...');try{const j=await kmApi('/api/user/llm-keys/'+id+'/test','POST');kmMsg(j.message);}catch(e){kmMsg(e.message);}}
+</script>
 </body>
 </html>

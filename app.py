@@ -127,6 +127,8 @@ def health_check():
 # Blueprints
 # -------------------------------------------------------
 app.register_blueprint(auth_bp)
+from routes.key_routes import key_bp
+app.register_blueprint(key_bp)
 app.register_blueprint(system_bp)
 app.register_blueprint(document_bp, url_prefix='/api')
 app.register_blueprint(chat_bp)

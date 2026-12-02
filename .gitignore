@@ -9,3 +9,4 @@ sessions/
 data/
 graphrag.db
 users.json
+user_keys.json

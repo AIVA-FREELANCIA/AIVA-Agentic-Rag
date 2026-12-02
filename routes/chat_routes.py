@@ -24,6 +24,7 @@ from modules.utils import (
     is_query_about_documents,
 )
 from modules.auth import require_login, get_current_user_id
+from modules import user_keys
 from app_state import get_system_state, get_active_llm, get_user_context_manager
 from config import PAGE_SPECIFIC_TEMPLATE, config as app_config
 
@@ -66,14 +67,20 @@ def get_managers_and_llm():
         msg = initialization_error or "System is still starting — please refresh and try again"
         logger.warning("Chat request while system not initialized: %s", msg)
         return None, None, None, msg
-    active_llm, _ = get_active_llm()
+    # The user's own key wins; otherwise the server default.
+    active_llm = user_keys.build_llm(get_current_user_id(), getattr(app_config, "LM_STUDIO_MAX_TOKENS", 2048))
+    if active_llm is None:
+        active_llm, _ = get_active_llm()
     # Per-user conversation memory: never hand out the shared global context.
     context_manager = get_user_context_manager(get_current_user_id())
     return doc_manager, context_manager, active_llm, None
 
 
 def _llm_invoke(prompt):
-    """Invoke LLM with automatic LM Studio → Groq fallback."""
+    """Invoke LLM: the user's own key if they set one (no fallback to ours), else LM Studio → Groq."""
+    own = user_keys.build_llm(get_current_user_id(), app_config.LM_STUDIO_MAX_TOKENS)
+    if own is not None:
+        return own.invoke(prompt), "user_key"
     active_llm, backend = get_active_llm()
     if active_llm is None:
         raise RuntimeError("No LLM available (LM Studio offline and Groq not configured).")
@@ -112,7 +119,12 @@ def _chunk_to_text(chunk) -> str:
 
 
 def _llm_stream(prompt):
-    """Stream LLM with automatic LM Studio → Groq fallback. Yields (chunk_str, backend)."""
+    """Stream LLM: the user's own key if they set one (no fallback to ours), else LM Studio → Groq."""
+    own = user_keys.build_llm(get_current_user_id(), app_config.LM_STUDIO_MAX_TOKENS)
+    if own is not None:
+        for chunk in own.stream(prompt):
+            yield _chunk_to_text(chunk), "user_key"
+        return
     active_llm, backend = get_active_llm()
     if active_llm is None:
         raise RuntimeError("No LLM available (LM Studio offline and Groq not configured).")
@@ -142,6 +154,10 @@ def _friendly_llm_error(exc: Exception) -> str:
     """Turn LM Studio/LangChain errors into actionable messages for the UI."""
     msg = str(exc)
     lower = msg.lower()
+    if user_keys.get_active(get_current_user_id()):
+        if "401" in lower or "403" in lower or "invalid" in lower and "key" in lower:
+            return "Your API key was rejected by the provider. Check it in Settings > API keys."
+        return f"Your provider returned an error: {msg[:300]}"
     if "system memory" in lower or "requires more" in lower and "memory" in lower:
         return (
             "LM Studio ran out of RAM while generating a reply. "
