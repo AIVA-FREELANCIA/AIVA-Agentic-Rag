@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="theme-color" content="#0a0a0a"/>
   <title>AIVA — Notebook RAG</title>
   <link rel="icon" type="image/png" href="/static/Agentic-rag-circle-logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
@@ -1039,8 +1040,197 @@
     }
     .left-panel .btn-logout:hover { background: #d4d4d4; color: #1c1c1c; border-color: #bdbdbd; }
   </style>
+  <style id="aiva-redesign">
+    /* ═══════════════════════════════════════════════════════════════
+       AIVA redesign — same tokens as the AIVA AI / HQ / RAG login pages.
+       Loaded after the legacy rules; remaps the legacy variables so every
+       old component picks up the new palette in both themes.
+    ═══════════════════════════════════════════════════════════════ */
+    :root, [data-theme="dark"] {
+      --rx-bg:#0a0a0a; --rx-s1:#141414; --rx-s2:#1a1a1a; --rx-line:#242424; --rx-line2:#333333;
+      --rx-t:#f5f5f5; --rx-t2:#b5b5b5; --rx-t3:#8a8a8a; --rx-acc:#89aacc; --rx-ring:rgba(78,133,191,.38);
+      --rx-cta:#ffffff; --rx-cta-t:#0a0a0a; --rx-side:#0f0f0f;
+      --bg-grad:#0a0a0a; --orb1:transparent; --orb2:transparent;
+      --nb-bg:#0f0f0f; --nb-surface:#141414; --nb-border:#242424; --nb-text:#b5b5b5; --nb-muted:#8a8a8a; --nb-heading:#f5f5f5;
+      --main-bg:#0a0a0a; --white:#141414; --border:#242424; --text:#f5f5f5; --muted:#8a8a8a;
+      --green:#89aacc; --green-dim:rgba(137,170,204,.14); --green-glow:rgba(137,170,204,.25);
+      --accent:#89aacc; --accent-dim:rgba(137,170,204,.14); --danger:#f87171;
+      --shadow:0 2px 16px rgba(0,0,0,.4); --scrollbar:rgba(255,255,255,.12);
+      --badge-indexed-bg:rgba(74,222,128,.12); --badge-indexed-txt:#4ade80;
+      --badge-indexing-bg:rgba(251,191,36,.12); --badge-indexing-txt:#fbbf24;
+      --badge-failed-bg:rgba(248,113,113,.12); --badge-failed-txt:#f87171;
+      --badge-other-bg:rgba(255,255,255,.06); --badge-other-txt:#8a8a8a;
+      --toast-bg:#1a1a1a; --toast-text:#f5f5f5; --src-sep:#242424;
+      --chip-bg:#141414; --chip-hover:#1a1a1a; --chip-text:#b5b5b5; --chip-hover-text:#f5f5f5;
+      --user-bubble-bg:rgba(137,170,204,.16); --user-bubble-txt:#f5f5f5;
+    }
+    [data-theme="light"] {
+      --rx-bg:#fafafa; --rx-s1:#ffffff; --rx-s2:#f3f4f6; --rx-line:#e5e7eb; --rx-line2:#d6d9df;
+      --rx-t:#0c0d10; --rx-t2:#374151; --rx-t3:#5f6672; --rx-acc:#35689b; --rx-ring:rgba(78,133,191,.38);
+      --rx-cta:#0a0a0a; --rx-cta-t:#fafafa; --rx-side:#ffffff;
+      --bg-grad:#fafafa;
+      --nb-bg:#ffffff; --nb-surface:#f3f4f6; --nb-border:#e5e7eb; --nb-text:#374151; --nb-muted:#5f6672; --nb-heading:#0c0d10;
+      --main-bg:#fafafa; --white:#ffffff; --border:#e5e7eb; --text:#0c0d10; --muted:#5f6672;
+      --green:#35689b; --green-dim:rgba(53,104,155,.10); --green-glow:rgba(53,104,155,.22);
+      --accent:#35689b; --accent-dim:rgba(53,104,155,.10); --danger:#c62828;
+      --shadow:0 2px 16px rgba(0,0,0,.06); --scrollbar:rgba(0,0,0,.14);
+      --badge-indexed-bg:rgba(22,163,74,.10); --badge-indexed-txt:#15803d;
+      --badge-indexing-bg:rgba(180,120,0,.10); --badge-indexing-txt:#92600a;
+      --badge-failed-bg:rgba(198,40,40,.10); --badge-failed-txt:#c62828;
+      --badge-other-bg:rgba(0,0,0,.05); --badge-other-txt:#5f6672;
+      --toast-bg:#0a0a0a; --toast-text:#fafafa; --src-sep:#e5e7eb;
+      --chip-bg:#ffffff; --chip-hover:#f3f4f6; --chip-text:#374151; --chip-hover-text:#0c0d10;
+      --user-bubble-bg:rgba(53,104,155,.12); --user-bubble-txt:#0c0d10;
+    }
+    html, body { font-family:'Inter',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+    body::before, body::after { display:none; }
+    .ic { width:1em; height:1em; flex-shrink:0; display:inline-block; vertical-align:-0.125em; }
+
+    /* ── Sidebar: flat surface, no ribbon art ── */
+    .left-panel {
+      background:var(--rx-side); border-right:1px solid var(--rx-line); border-radius:0;
+      backdrop-filter:none; -webkit-backdrop-filter:none;
+    }
+    .left-panel .lp-header { border-bottom:1px solid var(--rx-line); padding:16px 14px; }
+    .lp-logo { width:36px; height:36px; border-radius:50%; object-fit:contain; background:#0a0a0a; }
+    .left-panel .brand-text strong { color:var(--rx-t); font-size:15px; font-weight:600; letter-spacing:-.015em; }
+    .left-panel .brand-text span { color:var(--rx-t3); font-size:12px; letter-spacing:0; text-transform:none; }
+    .left-panel .btn-new {
+      background:var(--rx-cta); color:var(--rx-cta-t); border:1px solid transparent; border-radius:9999px;
+      height:40px; font-weight:600; font-size:14px; margin:14px 12px 10px; width:calc(100% - 24px);
+      display:flex; align-items:center; justify-content:center; gap:8px;
+    }
+    .left-panel .btn-new:hover { background:var(--rx-cta); opacity:.88; border-color:transparent; }
+    .left-panel .btn-new .plus { font-size:18px; line-height:1; }
+    .left-panel .new-nb-row input { background:var(--rx-s1); border:1px solid var(--rx-line2); color:var(--rx-t); border-radius:10px; }
+    .left-panel .general-row, .left-panel .nb-row {
+      border-radius:10px; min-height:44px; border:1px solid transparent;
+    }
+    .left-panel .general-row .gr-icon, .left-panel .nb-book { color:var(--rx-acc); display:inline-flex; align-items:center; }
+    .left-panel .nb-name, .left-panel .general-row .gr-label { color:var(--rx-t); text-shadow:none; font-weight:500; }
+    .left-panel .nb-meta, .left-panel .lp-label { color:var(--rx-t3); text-shadow:none; }
+    .left-panel .lp-label { font-size:11px; letter-spacing:.08em; font-weight:600; }
+    .left-panel .nb-chevron, .left-panel .nb-act { color:var(--rx-t3); }
+    .left-panel .general-row:hover, .left-panel .nb-row:hover { background:var(--rx-s2); }
+    .left-panel .general-row.active, .left-panel .nb-item.active > .nb-row {
+      background:var(--rx-s2); border-color:var(--rx-line2);
+    }
+    .left-panel .nb-item.active { background:transparent; border-color:transparent; }
+    .left-panel .nb-item.active .nb-name { color:var(--rx-t); }
+    .left-panel .nb-src-item { color:var(--rx-t2); }
+    .left-panel .nb-act:hover { background:var(--rx-s2); color:var(--rx-t); }
+    .left-panel .nb-act { display:inline-flex; align-items:center; justify-content:center; min-width:28px; min-height:28px; }
+    .left-panel .lp-footer {
+      background:transparent; box-shadow:none; border-top:1px solid var(--rx-line); margin:0; padding:12px; border-radius:0;
+    }
+    .left-panel .u-avatar { background:var(--rx-s2); color:var(--rx-acc); border:1px solid var(--rx-line2); }
+    .left-panel .u-name { color:var(--rx-t); font-weight:500; }
+    .left-panel .btn-logout {
+      background:transparent; border:1px solid var(--rx-line2); color:var(--rx-t2); border-radius:9999px; font-weight:500;
+      min-height:32px; padding:0 14px;
+    }
+    .left-panel .btn-logout:hover { background:var(--rx-s2); color:var(--rx-t); border-color:var(--rx-line2); }
+
+    /* ── Main area ── */
+    .center-panel { background:var(--rx-bg); }
+    .top-bar { background:var(--rx-bg); border-bottom:1px solid var(--rx-line); }
+    .top-bar .hamburger, .icon-btn, .theme-toggle-btn {
+      color:var(--rx-t2); background:transparent; border:1px solid var(--rx-line2);
+      width:36px; height:36px; border-radius:9999px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer;
+    }
+    .top-bar .hamburger { border-color:transparent; }
+    .top-bar .hamburger:hover, .icon-btn:hover, .theme-toggle-btn:hover { background:var(--rx-s2); color:var(--rx-t); border-color:var(--rx-line2); }
+    .theme-toggle-btn .ic-sun { display:none; }
+    [data-theme="dark"] .theme-toggle-btn .ic-sun { display:block; }
+    [data-theme="dark"] .theme-toggle-btn .ic-moon { display:none; }
+    .ctx-pill, .mode-wrap, .model-pill {
+      background:var(--rx-s1); border:1px solid var(--rx-line2); color:var(--rx-t2); border-radius:9999px;
+    }
+    .ctx-pill { display:inline-flex; align-items:center; gap:8px; padding:6px 14px; }
+    .ctx-pill .cp-icon { display:inline-flex; color:var(--rx-acc); }
+    .ctx-pill .cp-label { color:var(--rx-t); font-weight:500; }
+    .mode-select { background:transparent; color:var(--rx-t); font:inherit; font-size:13px; font-weight:500; border:0; outline:0; cursor:pointer; padding-right:22px; }
+    .mode-select option { background:var(--rx-s1); color:var(--rx-t); }
+    .mode-caret { color:var(--rx-t3); display:inline-flex; pointer-events:none; }
+    .model-pill { color:var(--rx-t2); font-size:12px; font-weight:500; padding:6px 12px; }
+    .model-dot { background:#4ade80; }
+    .top-bar button:focus-visible, .top-bar .hamburger:focus-visible, .icon-btn:focus-visible,
+    .left-panel button:focus-visible, .send-btn:focus-visible, .w-chip:focus-visible { outline:none; box-shadow:0 0 0 3px var(--rx-ring); }
+
+    /* ── Welcome ── */
+    .welcome-icon {
+      display:inline-flex; align-items:center; justify-content:center; width:56px; height:56px; border-radius:16px;
+      background:var(--rx-s1); border:1px solid var(--rx-line2); color:var(--rx-acc); margin-bottom:18px; font-size:26px;
+    }
+    .center-panel .welcome h1, .welcome h1 {
+      font-family:"DM Serif Display",Georgia,serif; font-style:italic; font-weight:400; font-size:38px;
+      letter-spacing:-.015em; line-height:1.1; color:var(--rx-t);
+    }
+    .center-panel .welcome p, .welcome p { color:var(--rx-t2); font-size:15px; line-height:1.6; max-width:520px; }
+    .w-chip {
+      background:var(--rx-s1); border:1px solid var(--rx-line2); color:var(--rx-t2); border-radius:9999px;
+      min-height:40px; padding:0 16px; font-size:13.5px; cursor:pointer;
+    }
+    .w-chip:hover { background:var(--rx-s2); color:var(--rx-t); border-color:var(--rx-line2); }
+
+    /* ── Messages ── */
+    .msg-row.ai .bubble { background:var(--rx-s1); border:1px solid var(--rx-line); color:var(--rx-t); }
+    .msg-row.user .bubble { background:var(--user-bubble-bg); border:1px solid transparent; color:var(--user-bubble-txt); }
+    .msg-row.ai .msg-avatar { background:#0a0a0a; border-color:var(--rx-line2); }
+    .src-tag { background:var(--rx-s2); border:1px solid var(--rx-line); color:var(--rx-t2); }
+    .sys-msg { color:var(--rx-t3); }
+
+    /* ── Composer ── */
+    .center-panel .input-box, .input-box {
+      background:var(--rx-s1); border:1px solid var(--rx-line2); border-radius:24px; box-shadow:none;
+    }
+    .input-box:focus-within { border-color:var(--rx-acc); box-shadow:0 0 0 3px var(--rx-ring); }
+    .center-panel .input-box textarea, .input-box textarea { color:var(--rx-t); font-size:14.5px; }
+    .input-box textarea::placeholder { color:var(--rx-t3); }
+    .attach-btn { color:var(--rx-t3); background:transparent; border:0; width:40px; height:40px; border-radius:9999px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+    .attach-btn:hover { background:var(--rx-s2); color:var(--rx-t); }
+    .send-btn { background:var(--rx-cta); color:var(--rx-cta-t); width:40px; height:40px; border-radius:9999px; border:0; box-shadow:none; cursor:pointer; }
+    .send-btn:hover { background:var(--rx-cta); opacity:.88; }
+    .send-btn svg { fill:currentColor; }
+    .ctx-hint { color:var(--rx-t3); font-size:12px; }
+
+    /* ── Sources panel ── */
+    .right-panel { background:var(--rx-side); border-left:1px solid var(--rx-line); backdrop-filter:none; -webkit-backdrop-filter:none; width:300px; min-width:300px; }
+    .right-panel.hidden { margin-right:-300px; }
+    .rp-header { border-bottom:1px solid var(--rx-line); }
+    .rp-title { display:flex; align-items:center; gap:8px; color:var(--rx-t); font-weight:600; font-size:14px; }
+    .rp-title > span:first-child { display:inline-flex; color:var(--rx-acc); }
+    .rp-count { background:var(--rx-s2); border:1px solid var(--rx-line2); color:var(--rx-t2); border-radius:9999px; }
+    .rp-toggle { color:var(--rx-t3); width:32px; height:32px; border-radius:9999px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+    .rp-toggle:hover { background:var(--rx-s2); color:var(--rx-t); }
+    .src-card { background:var(--rx-s1); border:1px solid var(--rx-line); border-radius:12px; }
+    .src-card:hover { background:var(--rx-s2); border-color:var(--rx-line2); }
+    .src-card-icon { color:var(--rx-acc); display:inline-flex; align-items:center; }
+    .src-card-name { color:var(--rx-t); }
+    .src-card-meta { color:var(--rx-t3); }
+    .rp-no-nb .nn-icon, .rp-empty .re-icon { opacity:1; font-size:26px; width:52px; height:52px; border-radius:14px; display:inline-flex; align-items:center; justify-content:center; background:var(--rx-s1); border:1px solid var(--rx-line2); color:var(--rx-t3); margin-bottom:12px; }
+    .rp-no-nb p, .rp-empty p { color:var(--rx-t3); font-size:13px; }
+    .btn-rp-add { border:1px dashed var(--rx-line2); color:var(--rx-t2); border-radius:12px; }
+    .btn-rp-add:hover { border-color:var(--rx-acc); color:var(--rx-t); background:var(--rx-s2); }
+    .toast { border-radius:9999px; border:1px solid var(--rx-line2); }
+
+    /* ── Phones and tablets: sidebar and sources become overlays ── */
+    @media (max-width: 900px) {
+      .left-panel, .right-panel { position:fixed; top:0; bottom:0; z-index:60; box-shadow:0 0 40px rgba(0,0,0,.5); }
+      .left-panel { left:0; width:min(300px, 86vw); min-width:0; transition:transform .28s ease; margin-left:0; }
+      .left-panel.hidden { margin-left:0; transform:translateX(-105%); }
+      .right-panel { right:0; width:min(340px, 92vw); min-width:0; transition:transform .28s ease; margin-right:0; }
+      .right-panel.hidden { margin-right:0; transform:translateX(105%); }
+      .model-pill { display:none; }
+      .top-bar { padding-left:8px; padding-right:8px; gap:6px; }
+      .center-panel .welcome h1, .welcome h1 { font-size:30px; }
+      .input-area { padding-left:10px; padding-right:10px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition-duration:0.01ms !important; animation-duration:0.01ms !important; } }
+  </style>
 </head>
 <body>
+<script>if (window.innerWidth <= 900) document.addEventListener('DOMContentLoaded', function(){ document.getElementById('leftPanel').classList.add('hidden'); });</script>
 
 <div class="app">
 
@@ -1067,7 +1257,7 @@
 
     <!-- General mode -->
     <div class="general-row active" id="generalRow" onclick="selectNotebook(null)">
-      <span class="gr-icon">🌐</span>
+      <span class="gr-icon"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
       <span class="gr-label">General Mode</span>
     </div>
 
@@ -1098,7 +1288,7 @@
 
     <header class="top-bar">
       <div class="tb-left">
-        <div class="hamburger" id="menuToggle"
+        <div class="hamburger" id="menuToggle" role="button" tabindex="0" aria-label="Toggle notebooks sidebar"
              onclick="document.getElementById('leftPanel').classList.toggle('hidden')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="3" y1="6" x2="21" y2="6"/>
@@ -1109,18 +1299,18 @@
 
         <!-- Context indicator — switches between pill and select -->
         <div class="ctx-pill" id="ctxPill" style="display:none;">
-          <span class="cp-icon" id="ctxIcon">📔</span>
+          <span class="cp-icon" id="ctxIcon"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 1 6 17.5h13"/></svg></span>
           <span class="cp-label" id="ctxLabel">Notebook</span>
           <div class="cp-dot"></div>
         </div>
 
         <div class="mode-wrap" id="modeWrap">
           <select class="mode-select" id="searchMode">
-            <option value="general_plus_docs">🌐 General + Docs</option>
-            <option value="documents_only">📄 Documents Only</option>
-            <option value="general_only">💬 General AI Only</option>
+            <option value="general_plus_docs">General + Docs</option>
+            <option value="documents_only">Documents only</option>
+            <option value="general_only">General AI only</option>
           </select>
-          <span class="mode-caret">▼</span>
+          <span class="mode-caret"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
         </div>
       </div>
 
@@ -1129,7 +1319,7 @@
           <div class="model-dot"></div>
           <span id="modelLabel">Gemma-4-12B</span>
         </div>
-        <button class="theme-toggle-btn" id="themeToggle" onclick="toggleTheme()" title="Toggle light/dark mode">🌙</button>
+        <button class="theme-toggle-btn" id="themeToggle" onclick="toggleTheme()" title="Toggle light/dark mode" aria-label="Toggle light or dark theme"><svg class="ic ic-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><svg class="ic ic-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
         <div class="icon-btn" title="Toggle sources panel"
              onclick="document.getElementById('rightPanel').classList.toggle('hidden')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1142,7 +1332,7 @@
     <!-- Messages -->
     <div class="msgs-wrap" id="msgs">
       <div class="welcome" id="welcome">
-        <span class="welcome-icon">📚</span>
+        <span class="welcome-icon"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg></span>
         <h1>AIVA Notebook RAG</h1>
         <p>Create notebooks to organize your knowledge by topic. Upload documents into a notebook, then chat with them — like NotebookLM, but running locally.</p>
         <div class="welcome-chips">
@@ -1162,7 +1352,7 @@
                     oninput="autoResize(this)" onkeydown="inputKey(event)"></textarea>
           <div class="input-actions">
             <button class="attach-btn" title="Upload to current notebook"
-                    onclick="triggerUpload()">📎</button>
+                    onclick="triggerUpload()" aria-label="Upload to current notebook"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
             <button class="send-btn" id="sendBtn" onclick="send()">
               <svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
             </button>
@@ -1175,20 +1365,20 @@
   </main>
 
   <!-- ══════════════════ RIGHT PANEL ══════════════════ -->
-  <aside class="right-panel" id="rightPanel">
+  <aside class="right-panel hidden" id="rightPanel">
 
     <div class="rp-header">
       <div class="rp-title">
-        <span>📂</span>
+        <span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg></span>
         <span id="rpTitle">Sources</span>
         <span class="rp-count" id="rpCount">0</span>
       </div>
-      <div class="rp-toggle" onclick="document.getElementById('rightPanel').classList.toggle('hidden')" title="Close">✕</div>
+      <div class="rp-toggle" onclick="document.getElementById('rightPanel').classList.toggle('hidden')" title="Close" role="button" aria-label="Close sources"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></div>
     </div>
 
     <div class="rp-body" id="rpBody">
       <div class="rp-no-nb">
-        <div class="nn-icon">📔</div>
+        <div class="nn-icon"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 1 6 17.5h13"/></svg></div>
         <p>Select a notebook to see its sources here</p>
       </div>
     </div>
@@ -1207,11 +1397,9 @@ function toggleTheme() {
   const isLight = html.getAttribute('data-theme') === 'light';
   if (isLight) {
     html.setAttribute('data-theme', 'dark');
-    if (btn) btn.textContent = '🌙';
     localStorage.setItem('aiva-theme', 'dark');
   } else {
     html.setAttribute('data-theme', 'light');
-    if (btn) btn.textContent = '☀️';
     localStorage.setItem('aiva-theme', 'light');
   }
 }
@@ -1219,7 +1407,6 @@ function toggleTheme() {
   const saved = localStorage.getItem('aiva-theme') || 'dark';
   document.documentElement.setAttribute('data-theme', saved);
   const btn = document.getElementById('themeToggle');
-  if (btn) btn.textContent = saved === 'light' ? '☀️' : '🌙';
 })();
 
 // ─────────────────────────────────────────────
@@ -1290,14 +1477,14 @@ function makeNbItem(nb) {
   li.innerHTML = `
     <div class="nb-row" data-id="${nb.id}">
       <span class="nb-chevron">▶</span>
-      <span class="nb-book">📔</span>
+      <span class="nb-book"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 1 6 17.5h13"/></svg></span>
       <div class="nb-name-wrap">
         <span class="nb-name" id="nbname-${eid(nb.id)}">${esc(nb.name)}</span>
         <span class="nb-meta">${total} source${total !== 1 ? 's' : ''}</span>
       </div>
       <div class="nb-actions">
-        <button class="nb-act" title="Rename" onclick="startRename('${nb.id}',event)">✏️</button>
-        <button class="nb-act del" title="Delete" onclick="deleteNb('${nb.id}',event)">🗑️</button>
+        <button class="nb-act" title="Rename" onclick="startRename('${nb.id}',event)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>
+        <button class="nb-act del" title="Delete" onclick="deleteNb('${nb.id}',event)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
       </div>
     </div>
     <div class="nb-sources" id="nbsrc-${eid(nb.id)}">
@@ -1310,7 +1497,7 @@ function makeNbItem(nb) {
         </div>`).join('')}
       ${srcUrls.map(s => `
         <div class="nb-src-item">
-          <span>🔗</span>
+          <span><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
           <span class="nb-src-name" title="${esc(s.value)}">${esc(s.value.slice(0,38))}…</span>
         </div>`).join('')}
       ${total === 0 ? `<div class="nb-empty">No sources yet</div>` : ''}
@@ -1358,7 +1545,6 @@ function selectNotebook(id) {
     input.placeholder  = 'Ask anything…';
   } else {
     const nb = notebooks.find(n => n.id === id);
-    document.getElementById('ctxIcon').textContent = '📔';
     document.getElementById('ctxLabel').textContent = nb ? nb.name : id;
     pill.style.display = '';
     mode.style.display = 'none';
@@ -1366,7 +1552,11 @@ function selectNotebook(id) {
     input.placeholder  = `Ask about "${nb ? nb.name : id}"…`;
   }
 
-  // Right panel
+  // Right panel: open only when this notebook has sources
+  const _rp = document.getElementById('rightPanel');
+  const _nb = notebooks.find(n => n.id === id);
+  _rp.classList.toggle('hidden', !(_nb && (_nb.sources || []).length));
+  if (window.innerWidth <= 900) document.getElementById('leftPanel').classList.add('hidden');
   renderRight();
 }
 
@@ -1383,7 +1573,7 @@ function renderRight() {
     count.textContent = '—';
     body.innerHTML = `
       <div class="rp-no-nb">
-        <div class="nn-icon">📔</div>
+        <div class="nn-icon"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19.5A2 2 0 0 1 6 17.5h13"/></svg></div>
         <p>Select a notebook to see its sources here</p>
       </div>`;
     return;
@@ -1400,7 +1590,7 @@ function renderRight() {
   if (sources.length === 0) {
     body.innerHTML = `
       <div class="rp-empty">
-        <div class="re-icon">📭</div>
+        <div class="re-icon"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></div>
         <p>No sources yet. Add files or URLs to this notebook.</p>
       </div>
       <button class="btn-rp-add" onclick="triggerUploadFor('${activeNbId}',event)">
@@ -1432,7 +1622,7 @@ function renderRight() {
   sources.forEach(s => {
     const isFile = s.type === 'file';
     const name   = isFile ? basename(s.value) : s.value;
-    const icon   = isFile ? fileIcon(s.value) : '🔗';
+    const icon   = isFile ? fileIcon(s.value) : '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
     const ext    = isFile ? s.value.split('.').pop().toUpperCase() : 'URL';
     const badge  = `<span class="src-card-badge ${binfo.cls}">${binfo.label}</span>`;
     const isChecked = !deselectedFiles.has(name) ? 'checked' : '';
@@ -1970,9 +2160,7 @@ function basename(p) {
 }
 
 function fileIcon(p) {
-  const ext = (p || '').split('.').pop().toLowerCase();
-  return { pdf:'📄', docx:'📝', doc:'📝', pptx:'📊', ppt:'📊',
-           xlsx:'📋', xls:'📋', txt:'📃', md:'📑', markdown:'📑' }[ext] || '📄';
+  return '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
 }
 
 // ─────────────────────────────────────────────
