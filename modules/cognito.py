@@ -60,7 +60,7 @@ def new_pkce():
     return verifier, challenge
 
 
-def authorize_url(redirect_uri: str, state: str, challenge: str, identity_provider: str = "") -> str:
+def authorize_url(redirect_uri: str, state: str, challenge: str, identity_provider: str = "", signup: bool = False) -> str:
     params = {
         "response_type": "code",
         "client_id": _env("COGNITO_CLIENT_ID"),
@@ -72,7 +72,9 @@ def authorize_url(redirect_uri: str, state: str, challenge: str, identity_provid
     }
     if identity_provider:
         params["identity_provider"] = identity_provider
-    return f"{_domain_base()}/oauth2/authorize?{urlencode(params)}"
+    # /signup takes the same parameters and opens the hosted sign-up form first
+    path = "signup" if signup else "oauth2/authorize"
+    return f"{_domain_base()}/{path}?{urlencode(params)}"
 
 
 def logout_url(logout_uri: str) -> str:

@@ -81,7 +81,8 @@ def cognito_login():
     session['cognito_state'] = state
     session['cognito_verifier'] = verifier
     provider = 'Google' if request.args.get('provider') == 'google' else ''
-    return redirect(cognito.authorize_url(_cognito_redirect_uri(), state, challenge, provider))
+    return redirect(cognito.authorize_url(_cognito_redirect_uri(), state, challenge, provider,
+                                                signup=request.args.get('mode') == 'signup'))
 
 
 @auth_bp.route('/auth/callback')

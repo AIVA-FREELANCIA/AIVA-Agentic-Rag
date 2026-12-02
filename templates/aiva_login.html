@@ -83,6 +83,7 @@
   .btn-google { background: var(--surface-1); color: var(--text); font-weight: 500; border: 1px solid var(--line-strong); }
   .btn-google:hover { background: var(--surface-2); }
   .btn-google svg { width: 18px; height: 18px; }
+  .auth-pair { margin-top: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .divider { display: flex; align-items: center; gap: 12px; margin: 28px 0; font-size: 12.5px; color: var(--text-3); }
   .divider::before, .divider::after { content: ""; height: 1px; flex: 1; background: var(--line); }
   .fields { display: grid; gap: 16px; }
@@ -141,7 +142,10 @@
       <p class="subtitle">Sign in to open your AIVA workspace.</p>
 
       {% if cognito_enabled %}
-      <a class="btn btn-primary" id="cognitoBtn" href="{{ url_for('auth.cognito_login') }}" style="margin-top:32px;text-decoration:none">Sign in / Sign up</a>
+      <div class="auth-pair">
+        <a class="btn btn-primary" id="cognitoBtn" href="{{ url_for('auth.cognito_login') }}" style="text-decoration:none">Sign in</a>
+        <a class="btn btn-primary" id="signupBtn" href="{{ url_for('auth.cognito_login', mode='signup') }}" style="text-decoration:none">Sign up</a>
+      </div>
       {% endif %}
 
       {% if cognito_enabled %}
