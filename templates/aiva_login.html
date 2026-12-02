@@ -87,6 +87,11 @@
   .tab { text-decoration: none; transition: background-color .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease); }
   .tab:not(.is-active) { background: transparent; color: var(--text-2); border-color: var(--line-strong); font-weight: 500; }
   .tab:not(.is-active):hover { background: var(--surface-2); color: var(--text); }
+  form[hidden], .step[hidden] { display: none; }
+  .sub-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; }
+  .linkbtn { font: inherit; font-size: 13px; font-weight: 500; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+  .linkbtn:disabled { opacity: .5; cursor: default; }
+  #suCode { letter-spacing: .3em; font-size: 18px; text-align: center; }
   .swap { transition: opacity .16s ease, transform .16s ease; }
   .swap.out { opacity: 0; transform: translateY(6px); }
   .swap.in { animation: rise .26s var(--ease) both; }
@@ -161,13 +166,13 @@
             Continue with Google
           </a>
         </div>
-        <div class="divider">or with username</div>
+        <div class="divider">or with email</div>
         {% endif %}
 
         <form id="authForm" autocomplete="on" novalidate>
           <div class="fields">
-            <label class="field" for="username"><span class="lbl">Username</span>
-              <input id="username" name="username" type="text" placeholder="Your username" autocomplete="username" required/>
+            <label class="field" for="username"><span class="lbl">Username or email</span>
+              <input id="username" name="username" type="text" placeholder="Your username or email" autocomplete="username" required/>
             </label>
             <label class="field" for="password"><span class="lbl">Password</span>
               <input id="password" name="password" type="password" placeholder="Your password" autocomplete="current-password" required/>
@@ -176,6 +181,38 @@
           <div class="error-box" id="errorBox" role="alert"></div>
           <button class="btn btn-primary" id="submitBtn" type="submit">Login</button>
           <p class="switch"><button id="modeSwitch" type="button">Create an account</button></p>
+        </form>
+
+        <form id="signupForm" autocomplete="on" novalidate hidden>
+          <div class="step" data-step="email">
+            <label class="field" for="suEmail"><span class="lbl">Email</span>
+              <input id="suEmail" type="email" placeholder="you@example.com" autocomplete="email" inputmode="email"/>
+            </label>
+          </div>
+          <div class="step" data-step="otp" hidden>
+            <label class="field" for="suCode"><span class="lbl">6-digit code</span>
+              <input id="suCode" type="text" placeholder="123456" autocomplete="one-time-code" inputmode="numeric" maxlength="8"/>
+            </label>
+            <div class="sub-actions"><button type="button" class="linkbtn" id="suResend">Resend code</button><button type="button" class="linkbtn" id="suChangeEmail">Use a different email</button></div>
+          </div>
+          <div class="step" data-step="password" hidden>
+            <div class="fields">
+              <label class="field" for="suPass"><span class="lbl">Password</span>
+                <input id="suPass" type="password" placeholder="At least 8 characters" autocomplete="new-password"/>
+              </label>
+              <label class="field" for="suConfirm"><span class="lbl">Confirm password</span>
+                <input id="suConfirm" type="password" placeholder="Type it again" autocomplete="new-password"/>
+              </label>
+            </div>
+          </div>
+          <div class="step" data-step="username" hidden>
+            <label class="field" for="suUser"><span class="lbl">Username</span>
+              <input id="suUser" type="text" placeholder="Enter your username" autocomplete="username"/>
+            </label>
+          </div>
+          <div class="error-box" id="suError" role="alert"></div>
+          <button class="btn btn-primary" id="suBtn" type="submit">Send code</button>
+          <p class="switch"><button id="suToSignin" type="button">Already have an account? Sign in</button></p>
         </form>
       </div>
     </div>
@@ -200,58 +237,58 @@
   })();
 </script>
 <script>
-  let registerMode = false;
-  const form      = document.getElementById('authForm');
-  const btn       = document.getElementById('submitBtn');
-  const modeBtn   = document.getElementById('modeSwitch');
-  const errorBox  = document.getElementById('errorBox');
-
-  const VIEWS = {
-    signin: { title: 'Welcome back', sub: 'Sign in to open your AIVA workspace.', submit: 'Login',
-              switchText: 'Create an account', pwAuto: 'current-password', pwHint: 'Your password' },
-    signup: { title: 'Create your account', sub: 'Pick a username and password to get started.', submit: 'Sign up',
-              switchText: 'Already have an account? Sign in', pwAuto: 'new-password', pwHint: 'At least 8 characters' },
-  };
-  const swap = document.getElementById('swap');
-  const tabIn = document.getElementById('tabIn');
-  const tabUp = document.getElementById('tabUp');
+  const $ = (id) => document.getElementById(id);
+  const swap = $('swap'), tabIn = $('tabIn'), tabUp = $('tabUp');
+  const signinForm = $('authForm'), signupForm = $('signupForm');
+  const errorBox = $('errorBox'), suError = $('suError');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function applyView(mode) {
-    const v = VIEWS[mode];
-    registerMode = mode === 'signup';
-    document.getElementById('viewTitle').textContent = v.title;
-    document.getElementById('viewSub').textContent = v.sub;
-    btn.textContent = v.submit;
-    modeBtn.textContent = v.switchText;
-    const pw = document.getElementById('password');
-    pw.autocomplete = v.pwAuto;
-    pw.placeholder = v.pwHint;
-    errorBox.textContent = '';
-    [[tabIn, 'signin'], [tabUp, 'signup']].forEach(([t, m]) => {
-      t.classList.toggle('is-active', m === mode);
-      t.setAttribute('aria-selected', m === mode ? 'true' : 'false');
-    });
-    document.title = (registerMode ? 'Sign up' : 'Sign in') + ' - AIVA Agentic RAG';
+  // Each view: heading, subtitle, which form/step is showing.
+  const COPY = {
+    signin:   { title: 'Welcome back', sub: 'Sign in to open your AIVA workspace.' },
+    email:    { title: 'Create your account', sub: "Enter your email and we'll send you a code." },
+    otp:      { title: 'Check your email', sub: 'Enter the 6-digit code we sent to {email}.' },
+    password: { title: 'Create a password', sub: 'Use at least 8 characters.' },
+    username: { title: 'Choose a username', sub: "This is how you'll appear in AIVA." },
+  };
+  const STEP_BTN = { email: 'Send code', otp: 'Verify', password: 'Continue', username: 'Create account' };
+  let view = 'signin';
+  let signupEmail = '', signupPassword = '';
+
+  function render(next) {
+    view = next;
+    const signup = next !== 'signin';
+    signinForm.hidden = signup;
+    signupForm.hidden = !signup;
+    signupForm.querySelectorAll('.step').forEach(el => { el.hidden = el.dataset.step !== next; });
+    $('viewTitle').textContent = COPY[next].title;
+    $('viewSub').textContent = COPY[next].sub.replace('{email}', signupEmail);
+    if (signup) $('suBtn').textContent = STEP_BTN[next];
+    errorBox.textContent = ''; suError.textContent = '';
+    tabIn.classList.toggle('is-active', !signup);
+    tabUp.classList.toggle('is-active', signup);
+    tabIn.setAttribute('aria-selected', String(!signup));
+    tabUp.setAttribute('aria-selected', String(signup));
+    document.title = (signup ? 'Sign up' : 'Sign in') + ' - AIVA Agentic RAG';
+    const focus = { signin: 'username', email: 'suEmail', otp: 'suCode', password: 'suPass', username: 'suUser' }[next];
+    setTimeout(() => $(focus).focus({ preventScroll: true }), reduceMotion ? 0 : 200);
   }
 
-  function setMode(mode, push) {
-    if ((mode === 'signup') === registerMode) return;
-    if (push) history.replaceState(null, '', mode === 'signup' ? '#signup' : location.pathname + location.search);
-    if (reduceMotion) { applyView(mode); return; }
+  function go(next, push) {
+    if (next === view) return;
+    if (push) history.replaceState(null, '', next === 'signin' ? location.pathname + location.search : '#signup');
+    if (reduceMotion) { render(next); return; }
     swap.classList.remove('in');
     swap.classList.add('out');
-    setTimeout(() => {
-      applyView(mode);
-      swap.classList.remove('out');
-      swap.classList.add('in');
-    }, 160);
+    setTimeout(() => { render(next); swap.classList.remove('out'); swap.classList.add('in'); }, 160);
   }
 
-  tabIn.addEventListener('click', () => setMode('signin', true));
-  tabUp.addEventListener('click', () => setMode('signup', true));
-  modeBtn.addEventListener('click', () => setMode(registerMode ? 'signin' : 'signup', true));
-  if (location.hash === '#signup') applyView('signup');
+  tabIn.addEventListener('click', () => go('signin', true));
+  tabUp.addEventListener('click', () => { if (view === 'signin') go('email', true); });
+  $('modeSwitch').addEventListener('click', () => go('email', true));
+  $('suToSignin').addEventListener('click', () => go('signin', true));
+  $('suChangeEmail').addEventListener('click', () => go('email'));
+  if (location.hash === '#signup') render('email');
 
   async function postJSON(url, body) {
     const res = await fetch(url, {
@@ -261,30 +298,65 @@
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Request failed (' + res.status + ')');
+    if (!res.ok) { const e = new Error(data.error || 'Request failed (' + res.status + ')'); e.data = data; throw e; }
     return data;
   }
 
-  form.addEventListener('submit', async (e) => {
+  // ---- sign in (username or email) ----
+  signinForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     errorBox.textContent = '';
-    btn.disabled = true;
+    const b = $('submitBtn'); b.disabled = true;
     try {
-      const data = await postJSON(
-        registerMode ? '/api/auth/register' : '/api/auth/login',
-        {
-          username: document.getElementById('username').value,
-          password: document.getElementById('password').value,
-        }
-      );
+      const data = await postJSON('/api/auth/login', { username: $('username').value, password: $('password').value });
       window.location.href = data.redirect_url || '/aiva';
-    } catch (err) {
-      errorBox.textContent = err.message;
-    } finally {
-      btn.disabled = false;
-    }
+    } catch (err) { errorBox.textContent = err.message; }
+    finally { b.disabled = false; }
   });
 
+  // ---- sign up: email -> code -> password -> username ----
+  async function sendCode() {
+    await postJSON('/api/auth/signup/start', { email: signupEmail });
+  }
+
+  signupForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    suError.textContent = '';
+    const b = $('suBtn'); b.disabled = true;
+    try {
+      if (view === 'email') {
+        signupEmail = $('suEmail').value.trim().toLowerCase();
+        await sendCode();
+        $('suCode').value = '';
+        go('otp');
+      } else if (view === 'otp') {
+        await postJSON('/api/auth/signup/verify', { email: signupEmail, code: $('suCode').value });
+        go('password');
+      } else if (view === 'password') {
+        if ($('suPass').value.length < 8) throw new Error('Password must be at least 8 characters.');
+        if ($('suPass').value !== $('suConfirm').value) throw new Error('The two passwords do not match.');
+        signupPassword = $('suPass').value;
+        go('username');
+      } else {
+        const data = await postJSON('/api/auth/signup/complete', {
+          username: $('suUser').value, password: signupPassword, confirm: $('suConfirm').value,
+        });
+        window.location.href = data.redirect_url || '/aiva';
+      }
+    } catch (err) {
+      suError.textContent = err.message;
+      const d = err.data || {};
+      if (d.restart) go('email');
+      else if (view === 'username' && d.field === 'password') go('password');
+    } finally { b.disabled = false; }
+  });
+
+  $('suResend').addEventListener('click', async () => {
+    const b = $('suResend'); b.disabled = true; suError.textContent = '';
+    try { await sendCode(); suError.textContent = 'A new code is on its way.'; }
+    catch (err) { suError.textContent = err.message; }
+    setTimeout(() => { b.disabled = false; }, 30000);
+  });
 </script>
 </body>
 </html>

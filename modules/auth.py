@@ -173,8 +173,13 @@ def validate_new_credentials(username: str, password: str):
     return None
 
 
-def create_local_user(username: str, password: str):
-    """Create an account. Returns (user_id, None) or (None, error_message)."""
+def email_in_use(email: str) -> bool:
+    """True if a local account already uses this (normalized) email."""
+    return any(r.get("email") == email for r in _load_users().values())
+
+
+def create_local_user(username: str, password: str, email: str):
+    """Create an account for a verified email. Returns (user_id, None) or (None, error_message)."""
     err = validate_new_credentials(username, password)
     if err:
         return None, err
@@ -183,8 +188,12 @@ def create_local_user(username: str, password: str):
         users = _load_users()
         if username in users:
             return None, "That username is already taken."
+        if any(r.get("email") == email for r in users.values()):
+            return None, "That email already has an account. Sign in instead."
         users[username] = {
             "password_hash": generate_password_hash(password),
+            "email": email,
+            "email_verified": True,
             "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
         _save_users(users)
@@ -193,10 +202,12 @@ def create_local_user(username: str, password: str):
 
 
 def verify_local_user(username: str, password: str):
-    """Check credentials. Returns user_id or None."""
+    """Check credentials; the first field may be a username or the account's email. Returns user_id or None."""
     username = _normalize_username(username)
     with _users_lock:
         users = _load_users()
+    if "@" in username and username not in users:
+        username = next((u for u, r in users.items() if r.get("email") == username), username)
     record = users.get(username)
     if not record:
         return None

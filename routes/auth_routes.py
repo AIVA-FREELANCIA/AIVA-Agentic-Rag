@@ -18,10 +18,12 @@ from modules.auth import (
     require_login,
     create_local_user,
     verify_local_user,
+    validate_new_credentials,
+    email_in_use,
     login_session_user,
     google_login_from_credential,
 )
-from modules import cognito
+from modules import cognito, email_otp, mailer
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +34,22 @@ _login_attempts: dict = {}
 _login_lock = threading.Lock()
 _RATE_LIMIT_WINDOW = 60   # seconds
 _RATE_LIMIT_MAX    = 5    # attempts per window per IP
+
+# Sign-up has its own, looser bucket: every step (send code, check code, finish) counts.
+_signup_attempts: dict = {}
+_SIGNUP_WINDOW, _SIGNUP_MAX = 600, 20   # per IP per 10 minutes
+_SIGNUP_SESSION_TTL = 30 * 60           # a verified email stays usable for 30 minutes
+
+def _signup_rate_ok(ip: str) -> bool:
+    now = time.time()
+    with _login_lock:
+        history = [t for t in _signup_attempts.get(ip, []) if now - t < _SIGNUP_WINDOW]
+        if len(history) >= _SIGNUP_MAX:
+            _signup_attempts[ip] = history
+            return False
+        history.append(now)
+        _signup_attempts[ip] = history
+        return True
 
 def _login_rate_limit_ok(ip: str) -> bool:
     now = time.time()
@@ -177,17 +195,75 @@ def api_login():
 
 # ── AIVA account auth (login page) ───────────────────────────────────────────
 
-@auth_bp.route('/api/auth/register', methods=['POST'])
-def api_auth_register():
-    """Create a local account and log the user in."""
-    client_ip = request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0].strip()
-    if not _login_rate_limit_ok(client_ip):
-        return jsonify({'error': 'Too many attempts. Please wait and try again.'}), 429
-    data = request.get_json(silent=True) or {}
-    user_id, err = create_local_user(data.get('username', ''), data.get('password', ''))
+def _client_ip() -> str:
+    return request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0].strip()
+
+
+@auth_bp.route('/api/auth/signup/start', methods=['POST'])
+def api_signup_start():
+    """Step 1: take an email and send it a 6-digit code."""
+    if not _signup_rate_ok(_client_ip()):
+        return jsonify({'error': 'Too many attempts. Please wait a few minutes.'}), 429
+    if not mailer.is_configured():
+        return jsonify({'error': 'Email sign-up is not set up on this server yet.'}), 503
+    email = email_otp.normalize_email((request.get_json(silent=True) or {}).get('email', ''))
+    if not email_otp.valid_email(email):
+        return jsonify({'error': 'Enter a valid email address.'}), 400
+    if email_in_use(email):
+        return jsonify({'error': 'That email already has an account. Sign in instead.'}), 409
+    code, err = email_otp.issue(email)
     if err:
+        return jsonify({'error': err}), 429
+    sent = mailer.send(
+        email, 'Your AIVA verification code',
+        f'Your AIVA verification code is {code}.\n\nIt expires in 10 minutes. '
+        'If you did not ask for it, you can ignore this email.')
+    if not sent:
+        email_otp.forget(email)
+        return jsonify({'error': 'We could not send the email. Try again shortly.'}), 502
+    session.pop('signup_email', None)
+    return jsonify({'message': 'Code sent. Check your inbox.'})
+
+
+@auth_bp.route('/api/auth/signup/verify', methods=['POST'])
+def api_signup_verify():
+    """Step 2: check the code. On success this browser may finish sign-up for that email."""
+    if not _signup_rate_ok(_client_ip()):
+        return jsonify({'error': 'Too many attempts. Please wait a few minutes.'}), 429
+    data = request.get_json(silent=True) or {}
+    email = email_otp.normalize_email(data.get('email', ''))
+    ok, err = email_otp.check(email, data.get('code', ''))
+    if not ok:
         return jsonify({'error': err}), 400
+    session['signup_email'] = email
+    session['signup_verified_at'] = time.time()
+    return jsonify({'message': 'Email verified.'})
+
+
+@auth_bp.route('/api/auth/signup/complete', methods=['POST'])
+def api_signup_complete():
+    """Step 3: with a verified email, set the password and pick a username."""
+    if not _signup_rate_ok(_client_ip()):
+        return jsonify({'error': 'Too many attempts. Please wait a few minutes.'}), 429
+    email = session.get('signup_email')
+    if not email or time.time() - session.get('signup_verified_at', 0) > _SIGNUP_SESSION_TTL:
+        session.pop('signup_email', None)
+        return jsonify({'error': 'Please verify your email first.', 'restart': True}), 403
+    data = request.get_json(silent=True) or {}
+    password = data.get('password', '')
+    if password != data.get('confirm', ''):
+        return jsonify({'error': 'The two passwords do not match.', 'field': 'password'}), 400
+    err = validate_new_credentials(data.get('username', ''), password)
+    if err:
+        return jsonify({'error': err, 'field': 'password' if 'assword' in err else 'username'}), 400
+    user_id, err = create_local_user(data.get('username', ''), password, email)
+    if err:
+        return jsonify({'error': err, 'field': 'username'}), 400
+    session.pop('signup_email', None)
+    session.pop('signup_verified_at', None)
     login_session_user(user_id, user_id.split(':', 1)[-1])
+    session['aiva_email'] = email
+    session['aiva_auth_via'] = 'password'
     return jsonify({'message': 'Account created', 'user_id': user_id,
                     'redirect_url': url_for('auth.aiva')}), 201
 
@@ -203,6 +279,7 @@ def api_auth_login():
     if not user_id:
         return jsonify({'error': 'Invalid username or password'}), 401
     login_session_user(user_id, user_id.split(':', 1)[-1])
+    session['aiva_auth_via'] = 'password'
     return jsonify({'message': 'Login successful', 'user_id': user_id,
                     'redirect_url': url_for('auth.aiva')})
 
