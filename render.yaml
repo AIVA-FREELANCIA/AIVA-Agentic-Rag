@@ -27,3 +27,12 @@ services:
         value: "true"
       - key: FLASK_SECRET_KEY
         sync: false
+
+      - key: COGNITO_USER_POOL_ID
+        value: ap-south-1_HsE377oiE
+      - key: COGNITO_CLIENT_ID
+        value: 72qjvco41ir8rcqblo964d8ndd
+      - key: COGNITO_DOMAIN
+        value: aiva-rag.auth.ap-south-1.amazoncognito.com
+      - key: COGNITO_REGION
+        value: ap-south-1

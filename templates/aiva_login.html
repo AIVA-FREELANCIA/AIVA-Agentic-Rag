@@ -141,7 +141,11 @@
       <h1 class="font-display">Welcome back</h1>
       <p class="subtitle">Sign in to open your AIVA workspace.</p>
 
-      <div class="google-wrap">
+      {% if cognito_enabled %}
+      <a class="btn btn-primary" id="cognitoBtn" href="{{ url_for('auth.cognito_login') }}" style="margin-top:32px;text-decoration:none">Sign in / Sign up</a>
+      {% endif %}
+
+      <div class="google-wrap"{% if cognito_enabled %} style="margin-top:12px"{% endif %}>
         {% if google_client_id %}
         <div id="g_id_onload"
              data-client_id="{{ google_client_id }}"

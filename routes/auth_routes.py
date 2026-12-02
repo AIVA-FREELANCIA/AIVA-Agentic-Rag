@@ -5,6 +5,7 @@ Handles login, logout, and access data endpoints.
 """
 
 import os
+import secrets
 import logging
 import time
 import threading
@@ -20,6 +21,7 @@ from modules.auth import (
     login_session_user,
     google_login_from_credential,
 )
+from modules import cognito
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +60,49 @@ def login():
         return render_template(
             'aiva_login.html',
             google_client_id=os.environ.get('GOOGLE_CLIENT_ID', ''),
+            cognito_enabled=cognito.is_configured(),
         )
     except Exception as e:
         return f"Template error: {e}", 500
+
+
+# ── Cognito hosted sign-in (authorization code + PKCE) ───────────────────────
+
+def _cognito_redirect_uri() -> str:
+    return os.environ.get('COGNITO_REDIRECT_URI', '').strip() or url_for('auth.cognito_callback', _external=True)
+
+
+@auth_bp.route('/auth/cognito/login')
+def cognito_login():
+    """Send the browser to the Cognito hosted login (sign in or sign up)."""
+    if not cognito.is_configured():
+        return redirect(url_for('auth.login'))
+    verifier, challenge = cognito.new_pkce()
+    state = secrets.token_urlsafe(24)
+    session['cognito_state'] = state
+    session['cognito_verifier'] = verifier
+    provider = 'Google' if request.args.get('provider') == 'google' else ''
+    return redirect(cognito.authorize_url(_cognito_redirect_uri(), state, challenge, provider))
+
+
+@auth_bp.route('/auth/callback')
+def cognito_callback():
+    """Finish the Cognito sign-in: exchange the code, verify the ID token, start the app session."""
+    state = session.pop('cognito_state', None)
+    verifier = session.pop('cognito_verifier', None)
+    code = request.args.get('code', '')
+    if (request.args.get('error') or not code or not state or not verifier
+            or not secrets.compare_digest(state, request.args.get('state', ''))):
+        return redirect(url_for('auth.login'))
+    tokens = cognito.exchange_code(code, _cognito_redirect_uri(), verifier)
+    claims = cognito.verify_id_token((tokens or {}).get('id_token', ''))
+    if not claims:
+        return redirect(url_for('auth.login'))
+    user_id, display_name = cognito.user_from_claims(claims)
+    login_session_user(user_id, display_name)
+    session['aiva_email'] = claims.get('email', '')
+    session['aiva_auth_via'] = 'cognito'
+    return redirect(url_for('auth.aiva'))
 
 
 @auth_bp.route('/chatbot')
@@ -188,7 +230,12 @@ def api_auth_me():
 @auth_bp.route('/logout')
 def logout_page():
     """Log out and return to the login page."""
+    via_cognito = session.get('aiva_auth_via') == 'cognito'
     clear_user_session()
+    if via_cognito and cognito.is_configured():
+        # also end the Cognito hosted-login session
+        logout_uri = os.environ.get('COGNITO_LOGOUT_URI', '').strip() or url_for('auth.index', _external=True)
+        return redirect(cognito.logout_url(logout_uri))
     return redirect(url_for('auth.login'))
 
 
