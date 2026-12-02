@@ -1256,9 +1256,9 @@
     </div>
 
     <!-- General mode -->
-    <div class="general-row active" id="generalRow" onclick="selectNotebook(null)">
+    <div class="general-row active" id="generalRow" title="General Mode: chat and upload without a notebook" onclick="selectNotebook(null)">
       <span class="gr-icon"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
-      <span class="gr-label">General Mode</span>
+      <span class="gr-label">General Mode<small style="display:block;font-size:11px;font-weight:400;opacity:.65">Chat and upload without a notebook</small></span>
     </div>
 
     <div class="lp-label">MY NOTEBOOKS</div>
@@ -1306,10 +1306,10 @@
         </div>
 
         <div class="mode-wrap" id="modeWrap">
-          <select class="mode-select" id="searchMode">
-            <option value="general_plus_docs">General + Docs</option>
-            <option value="documents_only">Documents only</option>
-            <option value="general_only">General AI only</option>
+          <select class="mode-select" id="searchMode" style="max-width:220px;text-overflow:ellipsis" title="Choose how answers use your documents">
+            <option value="general_plus_docs" title="Answer from my documents and general knowledge">Answer from my documents and general knowledge</option>
+            <option value="documents_only" title="Answer only from my documents">Answer only from my documents</option>
+            <option value="general_only" title="General knowledge only (ignore documents)">General knowledge only (ignore documents)</option>
           </select>
           <span class="mode-caret"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
         </div>
@@ -1318,7 +1318,7 @@
       <div class="tb-right">
         <div class="model-pill">
           <div class="model-dot"></div>
-          <span id="modelLabel">Gemma-4-12B</span>
+          <span id="modelLabel">Model</span>
         </div>
         <button class="theme-toggle-btn" id="themeToggle" onclick="toggleTheme()" title="Toggle light/dark mode" aria-label="Toggle light or dark theme"><svg class="ic ic-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><svg class="ic ic-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
         <div class="icon-btn" title="Toggle sources panel"
@@ -1335,7 +1335,7 @@
       <div class="welcome" id="welcome">
         <span class="welcome-icon"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg></span>
         <h1>AIVA Notebook RAG</h1>
-        <p>Create notebooks to organize your knowledge by topic. Upload documents into a notebook, then chat with them — like NotebookLM, but running locally.</p>
+        <p>Create notebooks to organize your knowledge by topic. Upload documents into a notebook, then chat with them and get answers with sources from your own material.</p>
         <div class="welcome-chips">
           <button class="w-chip" onclick="setInput('What documents are available?')">What documents are available?</button>
           <button class="w-chip" onclick="setInput('Summarise key topics across all sources')">Summarise key topics</button>
@@ -2211,6 +2211,20 @@ async function pollIndexStatus() {
 //  Init
 // ─────────────────────────────────────────────
 loadNotebooks().then(pollIndexStatus);
+
+async function refreshModelLabel() {
+  try {
+    const r = await fetch('/api/chat/model-info');
+    if (!r.ok) return;
+    const d = await r.json();
+    const el = document.getElementById('modelLabel');
+    el.textContent = d.label;
+    el.parentElement.title = d.source === 'your key' ? 'Using your own API key' : 'Using the server model';
+  } catch (e) {}
+}
+refreshModelLabel();
+window.addEventListener('aiva:keys-changed', refreshModelLabel);
+window.addEventListener('focus', refreshModelLabel);
 </script>
 
 <!-- ── Source File Editor Modal ─────────────────────────────── -->
