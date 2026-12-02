@@ -1,191 +1,199 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>AIVA — Login</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="theme-color" content="#0a0a0a"/>
+<title>Sign in - AIVA Agentic RAG</title>
+<link rel="icon" href="{{ url_for('static', filename='favicon.png') }}" type="image/png"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&display=swap"/>
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem("aiva-login-theme");
+      if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+    } catch (e) {}
+  })();
+</script>
 {% if google_client_id %}<script src="https://accounts.google.com/gsi/client" async defer></script>{% endif %}
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; }
-  body {
-    font-family: 'Inter', system-ui, sans-serif;
-    background: #D9D9D9;               /* light grey page backdrop */
-    display: flex; align-items: center; justify-content: center;
-    padding: 24px;
+  /* AIVA design tokens, same values as the AIVA AI and Hermy HQ login pages */
+  :root {
+    color-scheme: light;
+    --bg: #fafafa; --surface-1: #ffffff; --surface-2: #f3f4f6;
+    --line: #e5e7eb; --line-strong: #d6d9df;
+    --text: #0c0d10; --text-2: #374151; --text-3: #5f6672;
+    --accent: #35689b; --ring: rgba(78, 133, 191, 0.38);
+    --accent-gradient: linear-gradient(135deg, #89aacc 0%, #4e85bf 100%);
+    --cta-bg: #0a0a0a; --cta-bg-hover: #262626; --cta-text: #fafafa;
+    --down: #c62828;
+    --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-display: "DM Serif Display", Georgia, serif;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
   }
-  .frame {                              /* light rounded outer frame */
-    background: #d9d9d9;
-    border-radius: 56px;
-    padding: 34px;
-    width: min(960px, 100%);
-    box-shadow: 0 24px 60px rgba(0,0,0,.35);
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0a0a0a; --surface-1: #141414; --surface-2: #1a1a1a;
+    --line: #242424; --line-strong: #333333;
+    --text: #f5f5f5; --text-2: #b5b5b5; --text-3: #8a8a8a;
+    --accent: #89aacc;
+    --cta-bg: #ffffff; --cta-bg-hover: #e5e5e5; --cta-text: #0a0a0a;
+    --down: #f87171;
   }
-  .card {                               /* dark navy inner card — matches the logo's background */
-    position: relative;
-    background: #020d16;
-    border-radius: 44px;
-    padding: 48px 56px 44px;
-    overflow: hidden;
-    min-height: 540px;
-  }
-  /* Decorative AIVA ribbon behind the form */
-  .ribbon {
-    position: absolute; inset: 0;
-    display: flex; align-items: center; justify-content: center;
-    pointer-events: none;
-  }
-  .ribbon img { width: 78%; max-width: 560px; opacity: .95; }
-  .content { position: relative; z-index: 1; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  .login { position: relative; display: grid; min-height: 100dvh; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .theme-toggle { position: absolute; top: 16px; right: 16px; z-index: 20; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; border: 1px solid var(--line-strong); background: var(--surface-1); color: var(--text-2); cursor: pointer; }
+  .theme-toggle:hover { color: var(--text); background: var(--surface-2); }
+  .theme-toggle .ic-sun { display: none; }
+  :root[data-theme="dark"] .theme-toggle .ic-sun { display: block; }
+  :root[data-theme="dark"] .theme-toggle .ic-moon { display: none; }
 
-  form { margin-top: 96px; }
-  .fields {
-    display: flex; justify-content: space-between; gap: 40px;
-    flex-wrap: wrap;
-  }
-  .field { flex: 1 1 280px; max-width: 340px; }
-  .field:last-child { margin-left: auto; }
-  .field label {
-    display: block; color: #eef1f6;
-    font-size: clamp(18px, 2.4vw, 26px); font-weight: 400;
-    margin-bottom: 18px; padding-left: 8px;
-  }
-  .field input {
-    width: 100%;
-    background: #d9d9d9;
-    border: none; outline: none;
-    border-radius: 999px;
-    padding: 16px 22px;
-    font-family: inherit; font-size: 14px; color: #1c2331;
-  }
-  .field input::placeholder { color: #5c6472; text-decoration: underline; font-size: 12.5px; }
-  .field input:focus { box-shadow: 0 0 0 3px rgba(76,196,224,.55); }
+  .brand-panel { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 56px; background: #0f0f0f; border-right: 1px solid #242424; color: #f5f5f5; }
+  .brand-panel::before { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 55% at 0% 0%, rgba(137,170,204,.18), transparent 70%), radial-gradient(60% 50% at 100% 100%, rgba(78,133,191,.14), transparent 72%); }
+  .brand-panel > * { position: relative; z-index: 1; }
+  .lockup { display: flex; align-items: center; gap: 12px; }
+  .lockup img { flex-shrink: 0; user-select: none; object-fit: contain; border-radius: 50%; }
+  .lockup .name { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; }
+  .lockup .sub { font-size: 12.5px; color: #8a8a8a; }
+  .font-display { font-family: var(--font-display); font-style: italic; font-weight: 400; letter-spacing: -0.015em; line-height: 1.08; margin: 0; }
+  .headline { font-size: 54px; max-width: 36rem; }
+  .text-gradient { background: var(--accent-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .points { list-style: none; margin: 32px 0 0; padding: 0; display: grid; gap: 14px; }
+  .points li { display: flex; align-items: center; gap: 12px; font-size: 15px; color: #b5b5b5; }
+  .pt-ic { width: 36px; height: 36px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; background: #141414; border: 1px solid #242424; color: #89aacc; }
+  .foot { font-size: 12.5px; color: #8a8a8a; margin: 0; }
 
-  .actions { margin-top: 52px; text-align: center; }
-  .btn-login {
-    background: #d9d9d9; color: #10141d;
-    border: none; cursor: pointer;
-    border-radius: 999px;
-    font-family: inherit; font-size: 22px; font-weight: 400;
-    padding: 14px 84px;
-    transition: transform .12s ease, box-shadow .12s ease;
-  }
-  .btn-login:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(94,234,212,.25); }
-  .btn-login:disabled { opacity: .6; cursor: wait; }
-
-  .switch {
-    display: inline-block; margin-top: 22px;
-    color: #f4f6fa; font-size: clamp(17px, 2.2vw, 24px);
-    text-decoration: underline; text-underline-offset: 5px;
-    cursor: pointer; background: none; border: none; font-family: inherit;
-  }
-  .error {
-    min-height: 22px; margin-top: 18px; text-align: center;
-    color: #ff8f9f; font-size: 14px;
-  }
-  .notice {
-    max-width: 560px;
-    margin: 0 auto 34px;
-    text-align: center;
-    color: #cfd6e2;
-    font-size: 14.5px;
-    line-height: 1.6;
-    background: rgba(217, 217, 217, .08);
-    border: 1px solid rgba(217, 217, 217, .22);
-    border-radius: 14px;
-    padding: 12px 18px;
-  }
-  .notice strong { color: #5eead4; font-weight: 600; }
-  .fields-disabled { opacity: .45; pointer-events: none; }
+  .form-side { display: flex; align-items: center; justify-content: center; padding: 64px 32px; }
+  .form-wrap { width: 100%; max-width: 400px; animation: rise .5s var(--ease) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .mobile-lockup { display: none; margin-bottom: 32px; }
+  .mobile-lockup .name { font-size: 15px; color: var(--text); }
+  h1.font-display { font-size: 40px; color: var(--text); }
+  .subtitle { margin: 8px 0 0; font-size: 14.5px; color: var(--text-3); }
+  .google-wrap { margin-top: 32px; display: flex; justify-content: center; min-height: 44px; color-scheme: light; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 44px; border-radius: 9999px; font: inherit; font-size: 14.5px; cursor: pointer; transition: background-color .14s var(--ease), transform .14s var(--ease); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .7; cursor: default; }
+  .btn:focus-visible, .theme-toggle:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+  .btn-primary { background: var(--cta-bg); color: var(--cta-text); font-weight: 600; border: 1px solid transparent; }
+  .btn-primary:hover:not(:disabled) { background: var(--cta-bg-hover); }
+  .btn-google { background: var(--surface-1); color: var(--text); font-weight: 500; border: 1px solid var(--line-strong); }
+  .btn-google:hover { background: var(--surface-2); }
+  .btn-google svg { width: 18px; height: 18px; }
+  .divider { display: flex; align-items: center; gap: 12px; margin: 28px 0; font-size: 12.5px; color: var(--text-3); }
+  .divider::before, .divider::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+  .fields { display: grid; gap: 16px; }
+  .field .lbl { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+  .field input { display: block; width: 100%; height: 44px; padding: 0 16px; font: inherit; font-size: 14.5px; color: var(--text); background: var(--surface-1); border: 1px solid var(--line-strong); border-radius: 12px; outline: none; }
+  .field input::placeholder { color: var(--text-3); }
+  .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+  .fields-disabled { opacity: .55; }
   .fields-disabled input { cursor: not-allowed; }
-  .divider {
-    display: flex; align-items: center; gap: 14px;
-    margin: 26px auto 0; max-width: 360px;
-    color: #9aa3b2; font-size: 13px;
+  .notice { margin: 0 0 16px; padding: 10px 14px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; }
+  .notice strong { color: var(--accent); font-weight: 600; }
+  .error-box { min-height: 20px; margin: 14px 0 6px; font-size: 13.5px; color: var(--down); }
+  .switch { margin: 20px 0 0; font-size: 13.5px; color: var(--text-3); }
+  .switch button { font: inherit; font-weight: 500; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
+  @media (max-width: 1279px) { .brand-panel { padding: 40px; } .headline { font-size: 44px; } }
+  @media (max-width: 1023px) {
+    .login { grid-template-columns: 1fr; }
+    .brand-panel { display: none; }
+    .mobile-lockup { display: flex; }
+    .form-side { padding: 64px 16px 40px; align-items: flex-start; }
   }
-  .divider::before, .divider::after {
-    content: ""; flex: 1; height: 1px; background: rgba(217,217,217,.25);
-  }
-  .google-wrap { margin-top: 20px; display: flex; justify-content: center; }
-  .btn-google {
-    display: inline-flex; align-items: center; gap: 12px;
-    background: #d9d9d9; color: #10141d;
-    border: none; cursor: pointer; border-radius: 999px;
-    font-family: inherit; font-size: 16px; font-weight: 500;
-    padding: 12px 32px;
-    transition: transform .12s ease, box-shadow .12s ease;
-  }
-  .btn-google:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(76,196,224,.25); }
-  .btn-google svg { width: 20px; height: 20px; }
-
-  @media (max-width: 640px) {
-    .frame { border-radius: 32px; padding: 18px; }
-    .card { border-radius: 26px; padding: 34px 22px; }
-    .fields { gap: 22px; }
-    form { margin-top: 36px; }
-    .ribbon img { width: 95%; }
-  }
+  @media (prefers-reduced-motion: reduce) { .form-wrap { animation: none; } }
 </style>
 </head>
 <body>
-  <div class="frame">
-    <div class="card">
-      <div class="ribbon" aria-hidden="true">
-        <img src="{{ url_for('static', filename='Agentic-rag-logo.png') }}" alt=""/>
-      </div>
+<div class="login">
+  <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle light or dark theme">
+    <svg class="ic-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    <svg class="ic-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+  </button>
 
-      <div class="content">
-        <form id="authForm" autocomplete="on">
-          <div class="notice">
-            Username &amp; password login is coming soon — please continue with
-            <strong>Google</strong> below to sign in.
-          </div>
-          <div class="fields fields-disabled">
-            <div class="field">
-              <label for="username">Username</label>
-              <input id="username" name="username" type="text"
-                     placeholder="Coming soon — use Google sign-in" autocomplete="username" disabled/>
-            </div>
-            <div class="field">
-              <label for="password">Password</label>
-              <input id="password" name="password" type="password"
-                     placeholder="Coming soon — use Google sign-in" autocomplete="current-password" disabled/>
-            </div>
-          </div>
-
-          <div class="actions">
-            <button class="btn-login" id="submitBtn" type="submit" disabled
-                    style="opacity:.45;cursor:not-allowed;">Login</button>
-            <br/>
-            <button class="switch" id="modeSwitch" type="button"
-                    style="opacity:.45;cursor:not-allowed;">Create an account</button>
-            <div class="error" id="errorBox" role="alert"></div>
-
-            <div class="divider">or</div>
-            <div class="google-wrap">
-              {% if google_client_id %}
-              <div id="g_id_onload"
-                   data-client_id="{{ google_client_id }}"
-                   data-callback="onGoogleCredential"
-                   data-auto_prompt="false"></div>
-              <div class="g_id_signin" data-type="standard" data-theme="filled_black"
-                   data-text="continue_with" data-shape="pill"></div>
-              {% else %}
-              <button type="button" class="btn-google" id="googleFallback">
-                <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.4 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.7-6c-2.1 1.4-4.8 2.3-7.8 2.3-6.3 0-11.6-3.9-13.5-9.4l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>
-                Continue with Google
-              </button>
-              {% endif %}
-            </div>
-          </div>
-        </form>
-      </div>
+  <section class="brand-panel" aria-label="About AIVA Agentic RAG">
+    <div class="lockup">
+      <img src="{{ url_for('static', filename='Agentic-rag-circle-logo.png') }}" alt="AIVA" width="40" height="40" draggable="false"/>
+      <div><div class="name">AIVA Agentic RAG</div><div class="sub">Knowledge assistant</div></div>
     </div>
-  </div>
+    <div>
+      <h2 class="font-display headline">Retrieve, reason and respond, <span class="text-gradient">from your documents.</span></h2>
+      <ul class="points">
+        <li><span class="pt-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg></span>Ask questions across your uploaded documents</li>
+        <li><span class="pt-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.5 7.5 11 16M15.5 7.5 13 16"/></svg></span>Answers are grounded in what the documents say</li>
+        <li><span class="pt-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>Your account sees only what is shared with it</li>
+      </ul>
+    </div>
+    <p class="foot">Design &middot; Development &middot; Intelligence, by AIVA Freelancia</p>
+  </section>
 
+  <main class="form-side">
+    <div class="form-wrap">
+      <div class="lockup mobile-lockup">
+        <img src="{{ url_for('static', filename='Agentic-rag-circle-logo.png') }}" alt="AIVA" width="36" height="36" draggable="false"/>
+        <div class="name">AIVA Agentic RAG</div>
+      </div>
+
+      <h1 class="font-display">Welcome back</h1>
+      <p class="subtitle">Sign in to open your AIVA workspace.</p>
+
+      <div class="google-wrap">
+        {% if google_client_id %}
+        <div id="g_id_onload"
+             data-client_id="{{ google_client_id }}"
+             data-callback="onGoogleCredential"
+             data-auto_prompt="false"></div>
+        <div class="g_id_signin" data-type="standard" data-theme="outline"
+             data-text="continue_with" data-shape="pill" data-width="400"></div>
+        {% else %}
+        <button type="button" class="btn btn-google" id="googleFallback">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.4 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.7-6c-2.1 1.4-4.8 2.3-7.8 2.3-6.3 0-11.6-3.9-13.5-9.4l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>
+          Continue with Google
+        </button>
+        {% endif %}
+      </div>
+
+      <div class="divider">or with username</div>
+
+      <form id="authForm" autocomplete="on" novalidate>
+        <p class="notice">Username &amp; password login is coming soon. Please continue with <strong>Google</strong> above to sign in.</p>
+        <div class="fields fields-disabled">
+          <label class="field" for="username"><span class="lbl">Username</span>
+            <input id="username" name="username" type="text" placeholder="Coming soon" autocomplete="username" disabled/>
+          </label>
+          <label class="field" for="password"><span class="lbl">Password</span>
+            <input id="password" name="password" type="password" placeholder="Coming soon" autocomplete="current-password" disabled/>
+          </label>
+        </div>
+        <div class="error-box" id="errorBox" role="alert"></div>
+        <button class="btn btn-primary" id="submitBtn" type="submit" disabled style="opacity:.45;cursor:not-allowed;">Login</button>
+        <p class="switch"><button id="modeSwitch" type="button" style="opacity:.45;cursor:not-allowed;">Create an account</button></p>
+      </form>
+    </div>
+  </main>
+</div>
+
+<script>
+  (function () {
+    var btn = document.getElementById("theme-toggle");
+    var meta = document.querySelector('meta[name="theme-color"]');
+    function sync() {
+      var dark = document.documentElement.getAttribute("data-theme") !== "light";
+      if (meta) meta.setAttribute("content", dark ? "#0a0a0a" : "#fafafa");
+    }
+    sync();
+    btn.addEventListener("click", function () {
+      var next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("aiva-login-theme", next); } catch (e) {}
+      sync();
+    });
+  })();
+</script>
 <script>
   let registerMode = false;
   const form      = document.getElementById('authForm');
