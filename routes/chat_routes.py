@@ -927,6 +927,18 @@ def _notebook_chat(notebook_id: str, user_message: str, context_manager, llm, da
 # Chat API
 # ==============
 
+@chat_bp.route('/api/chat/model-info', methods=['GET'])
+@require_login
+def api_model_info():
+    act = user_keys.get_active(get_current_user_id())
+    if act:
+        provider, _key, model, _url = act
+        label = user_keys.PROVIDERS.get(provider, {}).get("label", provider)
+        return jsonify({"label": f"{label} · {model}" if model else label, "source": "your key"})
+    name = app_config.GROQ_MODEL if app_config.GROQ_API_KEY else app_config.LLM_MODEL
+    return jsonify({"label": name or "Server model", "source": "server"})
+
+
 @chat_bp.route('/api/chat', methods=['POST'])
 @require_login
 def api_chat():
