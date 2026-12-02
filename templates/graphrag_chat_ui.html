@@ -1228,6 +1228,28 @@
     }
     @media (prefers-reduced-motion: reduce) { * { transition-duration:0.01ms !important; animation-duration:0.01ms !important; } }
   </style>
+
+  <style>
+  /* === onboarding: first-run checklist + empty-notebook drop zone === */
+  .ob-card{margin:22px auto 0;max-width:420px;text-align:left;background:var(--nb-bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+  .ob-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+  .ob-x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:18px;line-height:1;padding:2px 6px;border-radius:6px}
+  .ob-step{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:var(--text);font:inherit;font-size:13px;text-align:left;padding:7px 4px;border-radius:8px;cursor:pointer}
+  .ob-step:hover{background:var(--accent-dim)}
+  .ob-step .ob-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--muted);flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:transparent}
+  .ob-step.done{color:var(--muted);text-decoration:line-through}
+  .ob-step.done .ob-dot{background:var(--green);border-color:var(--green);color:#041a0a}
+  .ob-opt{font-size:11px;color:var(--muted);margin-left:auto}
+  .ob-card button:focus-visible,.ob-drop:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .ob-drop{display:none;margin:24px auto;max-width:460px;width:calc(100% - 32px);padding:28px 20px;text-align:center;border:2px dashed var(--border);border-radius:14px;background:var(--nb-bg);color:var(--text);font:inherit;cursor:pointer;transition:border-color .2s,background .2s}
+  .ob-drop.show{display:block}
+  .ob-drop strong{display:block;font-size:15px;margin-bottom:6px}
+  .ob-drop span{font-size:12px;color:var(--muted)}
+  .ob-drop:hover,.ob-drop.over,.ob-dragging .ob-drop{border-color:var(--accent);background:var(--accent-dim)}
+  .ob-overlay{display:none;position:absolute;inset:8px;z-index:50;border:2px dashed var(--accent);border-radius:14px;background:var(--accent-dim);pointer-events:none;align-items:center;justify-content:center;color:var(--text);font-weight:600}
+  .ob-dragging .ob-overlay{display:flex}
+  @media (prefers-reduced-motion:reduce){.ob-drop{transition:none}}
+  </style>
 </head>
 <body>
 <script>if (window.innerWidth <= 900) document.addEventListener('DOMContentLoaded', function(){ document.getElementById('leftPanel').classList.add('hidden'); });</script>
@@ -1342,8 +1364,21 @@
           <button class="w-chip" onclick="setInput('What is agentic AI?')">What is agentic AI?</button>
           <button class="w-chip" onclick="setInput('Give me an overview of my notebooks')">Overview of my notebooks</button>
         </div>
+        <!-- onboarding checklist -->
+        <div class="ob-card" id="obCard" hidden>
+          <div class="ob-head"><span>Get started</span><button class="ob-x" type="button" onclick="obDismiss()" aria-label="Dismiss checklist">&times;</button></div>
+          <button class="ob-step" type="button" data-s="nb" onclick="obGo('nb')"><span class="ob-dot">&#10003;</span>Create a notebook</button>
+          <button class="ob-step" type="button" data-s="up" onclick="obGo('up')"><span class="ob-dot">&#10003;</span>Upload a file</button>
+          <button class="ob-step" type="button" data-s="ask" onclick="obGo('ask')"><span class="ob-dot">&#10003;</span>Ask a question</button>
+          <button class="ob-step" type="button" data-s="key" onclick="openKeys()"><span class="ob-dot">&#10003;</span>Add your own API key<span class="ob-opt">optional</span></button>
+        </div>
       </div>
+      <button class="ob-drop" id="obDrop" type="button" onclick="triggerUpload()">
+        <strong>Drop files here or click to add your first file</strong>
+        <span>PDF, Word, PowerPoint, Excel, text, Markdown</span>
+      </button>
     </div>
+    <div class="ob-overlay" id="obOverlay">Drop files to add to this notebook</div>
 
     <!-- Input -->
     <div class="input-area">
@@ -2211,6 +2246,49 @@ async function pollIndexStatus() {
 //  Init
 // ─────────────────────────────────────────────
 loadNotebooks().then(pollIndexStatus);
+
+// === onboarding: checklist + drop zone (separate block) ===
+(function(){
+  const LS='aivaObDismissed', ASK='aivaObAsked';
+  const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+  const set=k=>{try{localStorage.setItem(k,'1')}catch(e){}};
+  window.obRefresh=function(){
+    const card=document.getElementById('obCard');
+    if(card){
+      card.hidden=!!get(LS)||!document.getElementById('welcome');
+      const st={nb:notebooks.length>0,up:notebooks.some(n=>(n.sources||0)>0),ask:!!get(ASK)};
+      card.querySelectorAll('.ob-step[data-s]').forEach(b=>b.classList.toggle('done',!!st[b.dataset.s]));
+    }
+    const dz=document.getElementById('obDrop');
+    const nb=notebooks.find(n=>n.id===activeNbId);
+    if(dz) dz.classList.toggle('show',!!nb&&!(nb.sources>0));
+  };
+  window.obDismiss=function(){set(LS);obRefresh();};
+  window.obGo=function(s){
+    if(s==='nb') toggleNewInput();
+    else if(s==='up') triggerUpload();
+    else document.getElementById('chatInput').focus();
+  };
+  const wrap=(name,fn)=>{const o=window[name];window[name]=function(){const r=o.apply(this,arguments);Promise.resolve(r).then(fn);fn();return r;};};
+  wrap('loadNotebooks',obRefresh);
+  wrap('selectNotebook',obRefresh);
+  const os=window.send;
+  window.send=function(){const t=document.getElementById('chatInput').value.trim();if(t&&!waiting)set(ASK);const r=os.apply(this,arguments);obRefresh();return r;};
+  const panel=document.querySelector('.center-panel');
+  if(panel){
+    if(getComputedStyle(panel).position==='static') panel.style.position='relative';
+    let depth=0;
+    const ok=e=>activeNbId&&e.dataTransfer&&Array.from(e.dataTransfer.types||[]).includes('Files');
+    panel.addEventListener('dragenter',e=>{if(!ok(e))return;e.preventDefault();depth++;panel.classList.add('ob-dragging');});
+    panel.addEventListener('dragover',e=>{if(ok(e))e.preventDefault();});
+    panel.addEventListener('dragleave',e=>{if(!ok(e))return;if(--depth<=0){depth=0;panel.classList.remove('ob-dragging');}});
+    panel.addEventListener('drop',e=>{
+      if(!ok(e))return;e.preventDefault();depth=0;panel.classList.remove('ob-dragging');
+      uploadTargetId=activeNbId;handleFiles({target:{files:e.dataTransfer.files}});
+    });
+  }
+  obRefresh();
+})();
 </script>
 
 <!-- ── Source File Editor Modal ─────────────────────────────── -->
