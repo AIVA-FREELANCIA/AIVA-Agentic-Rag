@@ -36,6 +36,25 @@ def _write_status(agent_id: str, status: str, error: str = "") -> None:
         json.dump({"status": status, "error": error, "ts": time.time()}, f)
 
 
+# Short, safe messages shown to users when indexing fails (no paths, traces or secrets).
+ERR_NO_EMBEDDINGS = "The server has no embedding key set up yet. Ask the admin to add one."
+ERR_NO_TEXT       = "No readable text was found. The file may be empty, scanned, or an unsupported type."
+ERR_GENERIC       = "Indexing failed. Try again or upload a different file."
+_FRIENDLY_ERRORS  = {ERR_NO_EMBEDDINGS, ERR_NO_TEXT, ERR_GENERIC}
+
+
+def _friendly_error(raw: str) -> str:
+    """Map a raw indexing error to a short user-facing message."""
+    if not raw or raw in _FRIENDLY_ERRORS:
+        return raw or ERR_GENERIC
+    low = raw.lower()
+    if any(k in low for k in ("embedding", "api key", "api_key", "token", "401", "403", "unauthorized")):
+        return ERR_NO_EMBEDDINGS
+    if "no text could be extracted" in low:
+        return ERR_NO_TEXT
+    return ERR_GENERIC
+
+
 def read_index_status(agent_id: str) -> Dict:
     """Return {"status": "...", "error": ""}. Status: pending|indexing|indexed|failed."""
     status_file = INDEXES_DIR / agent_id / "_status.json"
@@ -45,7 +64,12 @@ def read_index_status(agent_id: str) -> Dict:
         return {"status": "indexed", "error": ""}
     if status_file.exists():
         try:
-            return json.loads(status_file.read_text(encoding="utf-8"))
+            data = json.loads(status_file.read_text(encoding="utf-8"))
+            if data.get("status") == "failed":
+                data["error"] = _friendly_error(data.get("error", ""))
+            else:
+                data["error"] = ""
+            return data
         except Exception:
             pass
     return {"status": "pending", "error": ""}
@@ -345,7 +369,12 @@ def index_agent(agent: Dict, embedding_model) -> bool:
     if not all_texts:
         msg = f"No text could be extracted from any source for agent '{agent_id}'"
         logger.warning(f"[indexer] ❌ {msg}")
-        _write_status(agent_id, "failed", msg)
+        _write_status(agent_id, "failed", ERR_NO_TEXT)
+        return False
+
+    if embedding_model is None:
+        logger.error(f"[indexer] ❌ No embedding model loaded; cannot index '{agent_id}'")
+        _write_status(agent_id, "failed", ERR_NO_EMBEDDINGS)
         return False
 
     try:
@@ -374,7 +403,7 @@ def index_agent(agent: Dict, embedding_model) -> bool:
     except Exception as e:
         msg = str(e)
         logger.error(f"[indexer] ❌ FAISS indexing failed for '{agent_id}': {msg}")
-        _write_status(agent_id, "failed", msg)
+        _write_status(agent_id, "failed", _friendly_error(msg))
         return False
 
 
