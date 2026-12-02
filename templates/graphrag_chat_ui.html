@@ -2414,6 +2414,19 @@ document.getElementById('srcEditorOverlay').addEventListener('click', function(e
     <div class="row"><button class="pri" onclick="saveKey()">Save and use</button><button onclick="closeKeys()">Close</button></div>
     <div class="msg" id="kmMsg"></div>
     <div class="saved" id="kmSaved"></div>
+    <div class="saved">
+      <h3>Agent access</h3>
+      <p>No API key? Connect a local coding agent (Antigravity, Gemini CLI, Claude Code...). It searches your notebooks through AIVA and does the thinking itself.</p>
+      <label for="agName">Token name</label>
+      <input id="agName" placeholder="e.g. Antigravity on my laptop"/>
+      <label for="agScope">Access</label>
+      <select id="agScope"><option value="read">Read only (list and search)</option><option value="write">Read and write (can add notes)</option></select>
+      <div class="row"><button class="pri" onclick="agCreate()">Create token</button></div>
+      <div class="msg" id="agMsg"></div>
+      <div id="agNew" style="display:none"><label>Copy this now. It is shown once.</label><input id="agTok" readonly onclick="this.select()"/>
+        <p style="margin-top:8px">Set <b>AIVA_URL</b> to this site and <b>AIVA_TOKEN</b> to the token, then run <b>agent_access/aiva_mcp.py</b> as an MCP server. See agent_access/README.md.</p></div>
+      <div id="agList"></div>
+    </div>
   </div>
 </div>
 <script>
@@ -2428,8 +2441,21 @@ function kmMsg(t){document.getElementById('kmMsg').textContent=t||'';}
 async function openKeys(){
   document.getElementById('keysModal').classList.add('open');
   try{ _km = await kmApi('/api/user/llm-keys'); kmRender(); }catch(e){ kmMsg(e.message); }
+  agLoad();
 }
-function closeKeys(){document.getElementById('keysModal').classList.remove('open');}
+function agRender(tokens){
+  const el=document.getElementById('agList');
+  el.innerHTML=tokens.length?tokens.map(t=>'<div class="item"><span><b>'+kmEsc(t.name)+'</b> ····'+kmEsc(t.hint)+' · '+kmEsc(t.scope)+(t.last_used?' · used '+kmEsc(t.last_used.replace('T',' ')):' · never used')+'</span><button onclick="agRevoke(\''+t.id+'\')">Revoke</button></div>').join(''):'<p>No tokens yet.</p>';
+}
+async function agLoad(){try{agRender((await kmApi('/api/user/agent-tokens')).tokens);}catch(e){document.getElementById('agMsg').textContent=e.message;}}
+async function agCreate(){
+  const m=document.getElementById('agMsg');m.textContent='';
+  try{const j=await kmApi('/api/user/agent-tokens','POST',{name:document.getElementById('agName').value,scope:document.getElementById('agScope').value});
+    document.getElementById('agTok').value=j.token;document.getElementById('agNew').style.display='block';agRender(j.tokens);document.getElementById('agName').value='';
+  }catch(e){m.textContent=e.message;}
+}
+async function agRevoke(id){try{agRender((await kmApi('/api/user/agent-tokens/'+id,'DELETE')).tokens);}catch(e){document.getElementById('agMsg').textContent=e.message;}}
+function closeKeys(){document.getElementById('keysModal').classList.remove('open');document.getElementById('agNew').style.display='none';document.getElementById('agTok').value='';}
 function kmEsc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function kmRender(){
   const sel=document.getElementById('kmProvider'), keep=sel.value;

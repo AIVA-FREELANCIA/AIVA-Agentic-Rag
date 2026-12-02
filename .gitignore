@@ -10,3 +10,4 @@ data/
 graphrag.db
 users.json
 user_keys.json
+agent_tokens.json
