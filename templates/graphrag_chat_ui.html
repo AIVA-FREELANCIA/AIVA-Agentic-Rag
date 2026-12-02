@@ -1272,7 +1272,7 @@
         <div class="u-avatar">{{ user_initial or 'A' }}</div>
         <span class="u-name">{{ user_name or 'AIVA User' }}</span>
       </div>
-      <button class="btn-logout" id="keysBtn" onclick="openKeys()">API keys</button>
+      <button class="btn-logout" id="keysBtn" onclick="openKeys()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
       <button class="btn-logout"
         onclick="fetch('/api/logout',{method:'POST'}).finally(()=>{window.location.href='/login';})">
         Logout</button>
@@ -2398,12 +2398,21 @@ document.getElementById('srcEditorOverlay').addEventListener('click', function(e
 #keysModal .saved{margin-top:14px;border-top:1px solid var(--rx-line2,#333);padding-top:10px}
 #keysModal .item{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;flex-wrap:wrap}
 #keysModal .item span{flex:1}
+#keysModal .tabs{display:flex;gap:4px;margin:8px 0 12px;border-bottom:1px solid var(--rx-line2,#333)}
+#keysModal .tabs button{border:0;border-radius:8px 8px 0 0;background:none;opacity:.7;padding:7px 12px;border-bottom:2px solid transparent}
+#keysModal .tabs button[aria-selected="true"]{opacity:1;border-bottom-color:var(--rx-accent,#89aacc)}
+#keysModal [hidden]{display:none}
 #keysModal .msg{margin-top:10px;font-size:12px;min-height:16px}
 </style>
-<div id="keysModal" role="dialog" aria-modal="true" aria-label="API keys" onclick="if(event.target===this)closeKeys()">
+<div id="keysModal" role="dialog" aria-modal="true" aria-label="Settings" onclick="if(event.target===this)closeKeys()">
   <div class="km">
-    <h3>Your API keys</h3>
-    <p>Add a key and chat runs on it, so your usage is billed to you. Keys are stored encrypted and never shown again.</p>
+    <h3>Settings</h3>
+    <div class="tabs" role="tablist" aria-label="Settings sections" onkeydown="stKey(event)">
+      <button type="button" role="tab" id="stTabKeys" aria-controls="stPanKeys" aria-selected="true" tabindex="0" onclick="stTab('keys')">API keys</button>
+      <button type="button" role="tab" id="stTabAgent" aria-controls="stPanAgent" aria-selected="false" tabindex="-1" onclick="stTab('agent')">Agent access</button>
+    </div>
+    <div id="stPanKeys" role="tabpanel" aria-labelledby="stTabKeys">
+    <p>Use your own provider key; usage is billed to you.</p>
     <label for="kmProvider">Provider</label>
     <select id="kmProvider" onchange="kmProviderChanged()"></select>
     <div id="kmUrlWrap" style="display:none"><label for="kmUrl">Base URL (https, OpenAI-compatible)</label><input id="kmUrl" placeholder="https://api.example.com/v1"/></div>
@@ -2414,8 +2423,10 @@ document.getElementById('srcEditorOverlay').addEventListener('click', function(e
     <div class="row"><button class="pri" onclick="saveKey()">Save and use</button><button onclick="closeKeys()">Close</button></div>
     <div class="msg" id="kmMsg"></div>
     <div class="saved" id="kmSaved"></div>
-    <div class="saved">
-      <h3>Agent access</h3>
+    </div>
+    <div id="stPanAgent" role="tabpanel" aria-labelledby="stTabAgent" hidden>
+    <p>Let Gemini CLI, Antigravity or other local agents search your notebooks.</p>
+    <div>
       <p>No API key? Connect a local coding agent (Antigravity, Gemini CLI, Claude Code...). It searches your notebooks through AIVA and does the thinking itself.</p>
       <label for="agName">Token name</label>
       <input id="agName" placeholder="e.g. Antigravity on my laptop"/>
@@ -2426,6 +2437,7 @@ document.getElementById('srcEditorOverlay').addEventListener('click', function(e
       <div id="agNew" style="display:none"><label>Copy this now. It is shown once.</label><input id="agTok" readonly onclick="this.select()"/>
         <p style="margin-top:8px">Set <b>AIVA_URL</b> to this site and <b>AIVA_TOKEN</b> to the token, then run <b>agent_access/aiva_mcp.py</b> as an MCP server. See agent_access/README.md.</p></div>
       <div id="agList"></div>
+    </div>
     </div>
   </div>
 </div>
@@ -2439,7 +2451,7 @@ async function kmApi(url, method, body){
 }
 function kmMsg(t){document.getElementById('kmMsg').textContent=t||'';}
 async function openKeys(){
-  document.getElementById('keysModal').classList.add('open');
+  document.getElementById('keysModal').classList.add('open');stTab('keys');
   try{ _km = await kmApi('/api/user/llm-keys'); kmRender(); }catch(e){ kmMsg(e.message); }
   agLoad();
 }
@@ -2455,6 +2467,17 @@ async function agCreate(){
   }catch(e){m.textContent=e.message;}
 }
 async function agRevoke(id){try{agRender((await kmApi('/api/user/agent-tokens/'+id,'DELETE')).tokens);}catch(e){document.getElementById('agMsg').textContent=e.message;}}
+function stTab(n){
+  const k=n==='keys';
+  [['stTabKeys',k],['stTabAgent',!k]].forEach(([id,on])=>{const b=document.getElementById(id);b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;});
+  document.getElementById('stPanKeys').hidden=!k;document.getElementById('stPanAgent').hidden=k;
+  document.getElementById(k?'stTabKeys':'stTabAgent').focus();
+}
+function stKey(e){
+  if(['ArrowLeft','ArrowRight','Home','End'].indexOf(e.key)<0)return;
+  e.preventDefault();stTab(e.key==='ArrowLeft'||e.key==='Home'?'keys':'agent');
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('keysModal').classList.contains('open'))closeKeys();});
 function closeKeys(){document.getElementById('keysModal').classList.remove('open');document.getElementById('agNew').style.display='none';document.getElementById('agTok').value='';}
 function kmEsc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function kmRender(){
