@@ -7,7 +7,8 @@ Environment:
   AIVA_TOKEN  an access token made in the AIVA app (Settings > API keys > Agent access)
 
 Tools: aiva_list_notebooks, aiva_search, aiva_list_sources, aiva_read_source,
-aiva_add_note, aiva_upload_file. Search returns passages;
+aiva_add_note, aiva_upload_file, aiva_create_notebook,
+aiva_index_status, aiva_add_link, aiva_remove_source. Search returns passages;
 the agent does the reasoning, so no LLM key is needed.
 """
 
@@ -89,6 +90,53 @@ TOOLS = [
             "required": ["notebook_id", "path"],
         },
     },
+    {
+        "name": "aiva_create_notebook",
+        "description": "Create a new, empty AIVA notebook. Needs a write token.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "description": {"type": "string"},
+            },
+            "required": ["name"],
+        },
+    },
+    {
+        "name": "aiva_index_status",
+        "description": "Show which of a notebook's sources are searchable, still indexing, or have no readable text (usually a scanned file).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "notebook_id": {"type": "string"},
+            },
+            "required": ["notebook_id"],
+        },
+    },
+    {
+        "name": "aiva_add_link",
+        "description": "Add a web page to an AIVA notebook by its address. Needs a write token.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "notebook_id": {"type": "string"},
+                "url": {"type": "string"},
+            },
+            "required": ["notebook_id", "url"],
+        },
+    },
+    {
+        "name": "aiva_remove_source",
+        "description": "Permanently delete one file, note or link from an AIVA notebook, including its stored copy. Ask the user to confirm first. Needs a write token.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "notebook_id": {"type": "string"},
+                "source_id": {"type": "string", "description": "From aiva_list_sources"},
+            },
+            "required": ["notebook_id", "source_id"],
+        },
+    },
 ]
 
 
@@ -153,6 +201,14 @@ def run_tool(name, args):
                         {"title": args.get("title", ""), "text": args["text"]})
     if name == "aiva_upload_file":
         return upload_file(args["notebook_id"], args["path"])
+    if name == "aiva_create_notebook":
+        return call_api("POST", "/notebooks", {"name": args["name"], "description": args.get("description", "")})
+    if name == "aiva_index_status":
+        return call_api("GET", f"/notebooks/{args['notebook_id']}/status")
+    if name == "aiva_add_link":
+        return call_api("POST", f"/notebooks/{args['notebook_id']}/links", {"url": args["url"]})
+    if name == "aiva_remove_source":
+        return call_api("DELETE", f"/notebooks/{args['notebook_id']}/sources/{args['source_id']}")
     raise RuntimeError("Unknown tool: " + name)
 
 
@@ -182,7 +238,7 @@ def main():
             reply(msg_id, {
                 "protocolVersion": msg.get("params", {}).get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "aiva-rag", "version": "1.1"},
+                "serverInfo": {"name": "aiva-rag", "version": "1.2"},
             })
         elif method == "tools/list":
             reply(msg_id, {"tools": TOOLS})

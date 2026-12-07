@@ -28,7 +28,7 @@ from typing import List, Dict, Optional, Tuple
 from agents.agent_registry import (
     list_agents, get_agent, mark_indexed, needs_refresh
 )
-from agents.agent_indexer  import index_agent, search_agent_index, agent_is_indexed
+from agents.agent_indexer  import ERR_GENERIC, _write_status, index_agent, search_agent_index, agent_is_indexed
 from agents.query_router   import route_query
 
 logger = logging.getLogger(__name__)
@@ -87,6 +87,7 @@ class AgentManager:
                         ok = current is not None and index_agent(current, self.embedding_model)
                     except Exception:
                         logger.exception(f"[AgentManager] Indexing crashed: '{agent_id}'")
+                        _write_status(agent_id, "failed", ERR_GENERIC)
                         ok = False
                     if ok:
                         mark_indexed(agent_id)
@@ -103,6 +104,11 @@ class AgentManager:
             self._index_threads[agent_id] = t
             t.start()
             return True
+
+    def is_indexing(self, agent_id: str) -> bool:
+        with self._lock:
+            t = self._index_threads.get(agent_id)
+            return t is not None and t.is_alive()
 
     def index_agent_sync(self, agent_id: str) -> bool:
         """Synchronous indexing — blocks until done. Used by admin routes."""

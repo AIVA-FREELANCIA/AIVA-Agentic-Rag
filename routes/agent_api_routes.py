@@ -3,13 +3,15 @@
 Access for local coding agents.
 
   /api/user/agent-tokens...   (browser session)  create / list / revoke tokens
-  /api/agent/v1/...           (Bearer aiva_...)  list notebooks, search, read sources, add a note, upload a file
+  /api/agent/v1/...           (Bearer aiva_...)  list notebooks, search, read sources, add a note,
+                                                 upload a file, add a link, create a notebook, remove a source
 
 Search is retrieval only: the agent gets passages back and does the reasoning
 itself, so no LLM call (and no key) is needed on our side.
 """
 
 import hashlib
+import json
 import logging
 import time
 from pathlib import Path
@@ -18,9 +20,11 @@ from flask import Blueprint, g, jsonify, request, session
 from werkzeug.utils import secure_filename
 
 from agents.agent_indexer import (
-    _read_file, _scrape_url, agent_is_indexed, is_notebook_file, search_agent_index,
+    INDEXES_DIR, _read_file, _scrape_url, agent_is_indexed, is_notebook_file, search_agent_index,
 )
-from agents.agent_registry import add_file_source, get_agent_for_owner, list_agents
+from agents.agent_registry import (
+    add_file_source, add_source, create_agent, get_agent_for_owner, list_agents, remove_source,
+)
 from app_state import get_agent_manager
 from modules import access, agent_tokens, s3_store
 from routes.agent_routes import save_upload
@@ -115,6 +119,8 @@ def search(notebook_id):
         k = max(1, min(int(data.get("k", 6)), 20))
     except (TypeError, ValueError):
         k = 6
+    if not nb.get("sources"):
+        return jsonify({"notebook": nb["name"], "results": []})
     mgr = get_agent_manager()
     if mgr is None:
         return jsonify({"error": "Server is still starting. Try again shortly."}), 503
@@ -226,3 +232,104 @@ def upload_file(notebook_id):
     if err:
         return err
     return jsonify({"message": "File uploaded. Indexing started.", "file": path.name}), 201
+
+
+def _need_write(notebook_id):
+    """Returns (notebook, None) or (None, error response)."""
+    if g.agent_scope != "write":
+        return None, (jsonify({"error": "This token is read-only."}), 403)
+    nb = _notebook(notebook_id)
+    return (nb, None) if nb else (None, (jsonify({"error": "Notebook not found."}), 404))
+
+
+@agent_api_bp.route("/notebooks", methods=["POST"])
+def create_notebook():
+    if g.agent_scope != "write":
+        return jsonify({"error": "This token is read-only."}), 403
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()[:80]
+    if not any(c.isalnum() for c in name):
+        return jsonify({"error": "name is required."}), 400
+    for a in list_agents(owner_id=g.agent_user):
+        if a["name"].strip().lower() == name.lower():
+            return jsonify({"error": f"You already have a notebook with this name (id {a['id']})."}), 409
+    keywords = [w for w in name.lower().split() if len(w) > 2] or [name.lower()]
+    nb = create_agent(name, str(data.get("description", "")).strip()[:500], keywords, [], owner_id=g.agent_user)
+    return jsonify({"id": nb["id"], "name": nb["name"]}), 201
+
+
+@agent_api_bp.route("/notebooks/<notebook_id>/status", methods=["GET"])
+def index_status(notebook_id):
+    nb = _notebook(notebook_id)
+    if not nb:
+        return jsonify({"error": "Notebook not found."}), 404
+    mgr = get_agent_manager()
+    if mgr is None:
+        return jsonify({"error": "Server is still starting. Try again shortly."}), 503
+    d = INDEXES_DIR / notebook_id
+    busy = mgr.is_indexing(notebook_id)
+
+    def load(name, default):
+        try:
+            return json.loads((d / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return default
+
+    if not busy and nb.get("sources") and load("_status.json", {}).get("status") in ("indexing", None):
+        mgr.ensure_indexed(notebook_id, force=True)   # a server restart cut it off
+        busy = True
+    found = {c["meta"].get("source") for c in load("chunks.json", [])}
+    out = []
+    for sid, name, _ in _sources(nb):
+        state = "searchable" if name in found else "indexing" if busy else "no text found"
+        out.append({"id": sid, "name": name, "state": state})
+    return jsonify({
+        "indexing": busy,
+        "searchable": sum(s["state"] == "searchable" for s in out),
+        "total": len(out),
+        "sources": out,
+    })
+
+
+@agent_api_bp.route("/notebooks/<notebook_id>/links", methods=["POST"])
+def add_link(notebook_id):
+    nb, err = _need_write(notebook_id)
+    if err:
+        return err
+    url = str((request.get_json(silent=True) or {}).get("url", "")).strip()
+    if not url.lower().startswith(("http://", "https://")) or len(url) > 2000:
+        return jsonify({"error": "url must be a web address."}), 400
+    if any(s.get("value") == url for s in nb.get("sources", [])):
+        return jsonify({"error": "This link is already in the notebook."}), 409
+    if not _scrape_url(url).strip():
+        return jsonify({"error": "No readable text was found at this address."}), 422
+    add_source(notebook_id, "url", url)
+    mgr = get_agent_manager()
+    if mgr:
+        mgr.ensure_indexed(notebook_id, force=True)
+    return jsonify({"message": "Link added. Indexing started.", "url": url}), 201
+
+
+@agent_api_bp.route("/notebooks/<notebook_id>/sources/<source_id>", methods=["DELETE"])
+def delete_source(notebook_id, source_id):
+    nb, err = _need_write(notebook_id)
+    if err:
+        return err
+    match = next(((name, s) for sid, name, s in _sources(nb) if sid == source_id), None)
+    if not match:
+        return jsonify({"error": "Source not found."}), 404
+    name, src = match
+    value = str(src.get("value", ""))
+    own_file = src.get("type") == "file" and is_notebook_file(notebook_id, value)
+    if own_file:
+        try:
+            s3_store.delete(g.agent_email, notebook_id, name)
+        except s3_store.S3Error:
+            return jsonify({"error": "Could not delete the stored copy. Try again."}), 502
+    remove_source(notebook_id, value)
+    if own_file:
+        Path(value).unlink(missing_ok=True)
+    mgr = get_agent_manager()
+    if mgr:
+        mgr.ensure_indexed(notebook_id, force=True)
+    return jsonify({"message": "Removed. Search updates shortly.", "name": name})

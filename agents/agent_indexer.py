@@ -82,7 +82,7 @@ def read_index_status(agent_id: str) -> Dict:
 
 import ipaddress as _ipaddress
 import socket as _socket
-from urllib.parse import urlparse as _urlparse
+from urllib.parse import urljoin as _urljoin, urlparse as _urlparse
 
 _BLOCKED_NETWORKS = [
     _ipaddress.ip_network("127.0.0.0/8"),
@@ -107,7 +107,7 @@ def _is_ssrf_safe(url: str) -> bool:
         addrs = _socket.getaddrinfo(hostname, None)
         for *_, sockaddr in addrs:
             ip = _ipaddress.ip_address(sockaddr[0])
-            if any(ip in net for net in _BLOCKED_NETWORKS):
+            if not ip.is_global or any(ip in net for net in _BLOCKED_NETWORKS):
                 logger.warning("[indexer] SSRF blocked: %s resolved to %s", url, ip)
                 return False
         return True
@@ -141,11 +141,31 @@ def _scrape_url(url: str) -> str:
                     if s:
                         self._parts.append(s)
 
-        resp = requests.get(url, timeout=20,
-                            headers={"User-Agent": "Mozilla/5.0 (AIVA-RAG/1.0)"})
-        resp.raise_for_status()
+        # Redirects are followed by hand: each hop must pass the SSRF guard too.
+        for _ in range(6):
+            resp = requests.get(url, timeout=20, stream=True, allow_redirects=False,
+                                headers={"User-Agent": "Mozilla/5.0 (AIVA-RAG/1.0)"})
+            if not resp.is_redirect:
+                break
+            url = _urljoin(url, resp.headers["Location"])
+            resp.close()
+            if not _is_ssrf_safe(url):
+                logger.warning("[indexer] Redirect blocked by SSRF guard: %s", url)
+                return ""
+        else:
+            return ""
+        with resp:
+            resp.raise_for_status()
+            if not resp.headers.get("Content-Type", "text/html").lower().startswith(("text/", "application/xhtml")):
+                return ""   # a PDF or image would index as garbage
+            body = b""
+            for part in resp.iter_content(65536):
+                body += part
+                if len(body) > 5 * 1024 * 1024:
+                    break
+        enc = resp.encoding if "charset" in resp.headers.get("Content-Type", "").lower() else "utf-8"
         p = _Stripper()
-        p.feed(resp.text)
+        p.feed(body.decode(enc or "utf-8", errors="ignore"))
         return "\n".join(p._parts)
     except Exception as e:
         logger.warning(f"[indexer] URL scrape failed for {url}: {e}")
@@ -379,6 +399,13 @@ def index_agent(agent: Dict, embedding_model) -> bool:
             all_meta.append({"source": label, "type": stype, "agent_id": agent_id})
 
     if not all_texts:
+        # Removed files must not stay searchable. A link may only be down for now, so keep its text.
+        if not any(s.get("type") == "url" for s in sources):
+            chunks_path.unlink(missing_ok=True)
+            shutil.rmtree(faiss_path, ignore_errors=True)
+        if not sources:
+            _write_status(agent_id, "pending")
+            return True
         msg = f"No text could be extracted from any source for agent '{agent_id}'"
         logger.warning(f"[indexer] ❌ {msg}")
         _write_status(agent_id, "failed", ERR_NO_TEXT)

@@ -158,16 +158,28 @@ def update_agent(agent_id: str, updates: Dict) -> Optional[Dict]:
 
 
 @_locked
-def add_file_source(agent_id: str, path: str) -> Optional[Dict]:
-    """Add a file to an agent's sources, once."""
+def add_source(agent_id: str, stype: str, value: str) -> Optional[Dict]:
+    """Add a file or url to an agent's sources, once."""
     agent = get_agent(agent_id)
     if agent is None:
         return None
     sources = agent.get("sources", [])
-    src = {"type": "file", "value": path}
+    src = {"type": stype, "value": value}
     if src not in sources:
         sources = sources + [src]
     return update_agent(agent_id, {"sources": sources})
+
+
+def add_file_source(agent_id: str, path: str) -> Optional[Dict]:
+    return add_source(agent_id, "file", path)
+
+
+@_locked
+def remove_source(agent_id: str, value: str) -> Optional[Dict]:
+    agent = get_agent(agent_id)
+    if agent is None:
+        return None
+    return update_agent(agent_id, {"sources": [s for s in agent.get("sources", []) if s.get("value") != value]})
 
 
 @_locked

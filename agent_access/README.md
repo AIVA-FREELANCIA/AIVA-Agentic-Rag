@@ -20,7 +20,7 @@ The agent searches your AIVA notebooks and does the reasoning itself, so no LLM 
 }
 ```
 
-Tools the agent gets: `aiva_list_notebooks`, `aiva_search`, `aiva_list_sources`, `aiva_read_source`, `aiva_add_note`, `aiva_upload_file`.
+Tools the agent gets: `aiva_list_notebooks`, `aiva_search`, `aiva_list_sources`, `aiva_read_source`, `aiva_add_note`, `aiva_upload_file`, `aiva_create_notebook`, `aiva_index_status`, `aiva_add_link`, `aiva_remove_source`.
 
 Needs Python 3 only (no packages). Revoke a token any time from the same page.
 
