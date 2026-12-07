@@ -51,7 +51,7 @@ def _save(data: dict) -> None:
     os.replace(tmp, _FILE)
 
 
-def create(user_id: str, name: str, scope: str):
+def create(user_id: str, name: str, scope: str, email: str = ""):
     """Returns (token, None) or (None, error). The token is never retrievable again."""
     name = (name or "").strip()[:60] or "My agent"
     if scope not in SCOPES:
@@ -64,6 +64,7 @@ def create(user_id: str, name: str, scope: str):
         data[_hash(token)] = {
             "id": secrets.token_hex(4),
             "user_id": user_id,
+            "email": email,
             "name": name,
             "scope": scope,
             "hint": token[-4:],

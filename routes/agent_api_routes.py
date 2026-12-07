@@ -22,7 +22,7 @@ from agents.agent_indexer import (
 )
 from agents.agent_registry import get_agent_for_owner, list_agents, update_agent
 from app_state import get_agent_manager
-from modules import agent_tokens
+from modules import access, agent_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,8 @@ def list_tokens():
 @token_bp.route("", methods=["POST"])
 def create_token():
     data = request.get_json(silent=True) or {}
-    token, err = agent_tokens.create(session["aiva_user_id"], data.get("name", ""), data.get("scope", "read"))
+    token, err = agent_tokens.create(session["aiva_user_id"], data.get("name", ""), data.get("scope", "read"),
+                                     session.get("aiva_verified_email", ""))
     if err:
         return jsonify({"error": err}), 400
     # The only time the token is ever returned.
@@ -73,6 +74,8 @@ def _bearer_auth():
     rec = agent_tokens.verify(header[7:].strip()) if header.startswith("Bearer ") else None
     if not rec:
         return jsonify({"error": "Missing or invalid token."}), 401
+    if not access.email_allowed(rec.get("email")):   # tokens without an email are denied
+        return jsonify({"error": "This account is not allowed."}), 403
     if not agent_tokens.rate_ok(rec["id"]):
         return jsonify({"error": "Too many requests. Slow down."}), 429
     g.agent_user = rec["user_id"]

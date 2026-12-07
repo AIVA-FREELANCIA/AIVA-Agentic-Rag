@@ -150,15 +150,20 @@
         <div class="name">AIVA Agentic RAG</div>
       </div>
 
+      {% if password_login %}
       <div class="tabs" role="tablist" aria-label="Sign in or sign up">
         <button type="button" class="btn btn-primary tab is-active" id="tabIn" role="tab" aria-selected="true">Sign in</button>
         <button type="button" class="btn btn-primary tab" id="tabUp" role="tab" aria-selected="false">Sign up</button>
       </div>
+      {% endif %}
 
       <div class="swap" id="swap">
         <h1 class="font-display" id="viewTitle">Welcome back</h1>
         <p class="subtitle" id="viewSub">Sign in to open your AIVA workspace.</p>
 
+        {% if denied %}
+        <p class="notice" role="alert" style="margin-top:16px">This account does not have access. <a href="{{ url_for('auth.logout_page') }}" style="color:var(--accent)">Use another account</a></p>
+        {% endif %}
         {% if cognito_enabled %}
         <div class="google-wrap">
           <a class="btn btn-google" id="googleBtn" href="{{ url_for('auth.cognito_login', provider='google') }}" style="text-decoration:none">
@@ -166,9 +171,10 @@
             Continue with Google
           </a>
         </div>
-        <div class="divider">or with email</div>
+        {% if password_login %}<div class="divider">or with email</div>{% endif %}
         {% endif %}
 
+        {% if password_login %}
         <form id="authForm" autocomplete="on" novalidate>
           <div class="fields">
             <label class="field" for="username"><span class="lbl">Username or email</span>
@@ -214,6 +220,7 @@
           <button class="btn btn-primary" id="suBtn" type="submit">Send code</button>
           <p class="switch"><button id="suToSignin" type="button">Already have an account? Sign in</button></p>
         </form>
+        {% endif %}
       </div>
     </div>
   </main>
@@ -236,6 +243,7 @@
     });
   })();
 </script>
+{% if password_login %}
 <script>
   const $ = (id) => document.getElementById(id);
   const swap = $('swap'), tabIn = $('tabIn'), tabUp = $('tabUp');
@@ -358,5 +366,6 @@
     setTimeout(() => { b.disabled = false; }, 30000);
   });
 </script>
+{% endif %}
 </body>
 </html>

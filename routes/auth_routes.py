@@ -23,7 +23,7 @@ from modules.auth import (
     login_session_user,
     google_login_from_credential,
 )
-from modules import cognito, email_otp, mailer
+from modules import access, cognito, email_otp, mailer
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +78,8 @@ def login():
         return render_template(
             'aiva_login.html',
             cognito_enabled=cognito.is_configured(),
+            password_login=access.is_open(),
+            denied=request.args.get('denied') == '1',
         )
     except Exception as e:
         return f"Template error: {e}", 500
@@ -116,9 +118,15 @@ def cognito_callback():
     claims = cognito.verify_id_token((tokens or {}).get('id_token', ''))
     if not claims:
         return redirect(url_for('auth.login'))
+    email = access.verified_email(claims)
+    if not access.email_allowed(email):
+        clear_user_session()
+        session['aiva_auth_via'] = 'cognito'   # lets /logout end the Cognito session too
+        return redirect(url_for('auth.login', denied=1))
     user_id, display_name = cognito.user_from_claims(claims)
     login_session_user(user_id, display_name)
     session['aiva_email'] = claims.get('email', '')
+    session['aiva_verified_email'] = email
     session['aiva_auth_via'] = 'cognito'
     return redirect(url_for('auth.aiva'))
 

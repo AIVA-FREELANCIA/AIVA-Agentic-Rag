@@ -9,7 +9,7 @@ os.environ["TOKENIZERS_PARALLELISM"] = "false"
 import mimetypes
 from pathlib import Path
 
-from flask import Flask, jsonify, send_file, abort, make_response, request
+from flask import Flask, jsonify, send_file, abort, make_response, redirect, request, session, url_for
 from flask_session import Session
 from werkzeug.exceptions import NotFound
 
@@ -17,6 +17,7 @@ from routes.auth_routes import auth_bp
 from routes.system_routes import system_bp
 from routes.document_routes import document_bp
 from routes.chat_routes import chat_bp
+from modules import access
 from config import config as app_config
 
 # -------------------------------------------------------
@@ -153,6 +154,27 @@ _ALLOWED_ORIGINS = {
     for o in os.environ.get('ALLOWED_ORIGINS', 'http://localhost:9072').split(',')
     if o.strip()
 }
+
+# -------------------------------------------------------
+# Access limit — only allowed emails get past the login page (modules/access.py)
+# -------------------------------------------------------
+_PUBLIC_ENDPOINTS = {
+    'static', 'health_check', 'auth.login', 'auth.cognito_login',
+    'auth.cognito_callback', 'auth.logout_page', 'auth.api_logout',
+}
+
+@app.before_request
+def require_allowed_email():
+    if request.method == 'OPTIONS' or request.endpoint in _PUBLIC_ENDPOINTS:
+        return
+    if request.blueprint == 'agent_api':   # checks the token owner's email itself
+        return
+    if access.email_allowed(session.get('aiva_verified_email')):
+        return
+    session.pop('aiva_user_id', None)   # otherwise /login would send them back here
+    if request.path.startswith('/api/'):
+        return jsonify({'error': 'Sign in with an allowed account.'}), 403
+    return redirect(url_for('auth.login'))
 
 # -------------------------------------------------------
 # CSRF protection — reject cross-origin mutating requests

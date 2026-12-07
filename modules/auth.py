@@ -218,6 +218,7 @@ def verify_local_user(username: str, password: str):
 
 def login_session_user(user_id: str, display_name: str = "") -> None:
     """Persist a verified identity into the Flask session."""
+    session.pop("aiva_verified_email", None)   # only the Cognito callback sets it
     session["aiva_user_id"] = user_id
     session["aiva_display_name"] = display_name or user_id.split(":", 1)[-1]
     session.permanent = True
