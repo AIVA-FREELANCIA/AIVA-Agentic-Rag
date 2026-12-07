@@ -25,7 +25,7 @@ from flask import Blueprint, jsonify, request, session
 from modules.auth import require_login, get_current_user_id
 from agents.agent_registry import (
     list_agents, get_agent, get_agent_for_owner, create_agent, update_agent,
-    delete_agent, set_enabled
+    delete_agent, set_enabled, add_file_source
 )
 from agents.agent_indexer import agent_is_indexed, is_notebook_file, read_index_status
 from modules import s3_store
@@ -253,23 +253,17 @@ def index_status_fast(agent_id):
 
 # ── File upload as source ─────────────────────────────────────────────────────
 
-@agent_bp.route("/<agent_id>/upload-source", methods=["POST"])
-@require_login
-def upload_source_file(agent_id):
-    """
-    Upload a file (PDF, TXT, CSV, MD) and add it as a source for this agent.
-    The file is saved to agent_uploads/<agent_id>/ and the source entry is added.
-    """
-    agent = _owned_agent(agent_id)
-    if not agent:
-        return jsonify({"error": "Agent not found"}), 404
+def save_upload(notebook_id, email, replace=True):
+    """Store the request's file in a notebook and index it. Returns (path, None) or (None, error response).
 
+    The caller checks who owns the notebook.
+    """
     if "file" not in request.files:
-        return jsonify({"error": "No file provided"}), 400
+        return None, (jsonify({"error": "No file provided"}), 400)
 
     f = request.files["file"]
     if not f.filename:
-        return jsonify({"error": "Empty filename"}), 400
+        return None, (jsonify({"error": "Empty filename"}), 400)
 
     from werkzeug.utils import secure_filename
     from pathlib import Path as _Path
@@ -284,44 +278,62 @@ def upload_source_file(agent_id):
 
     filename = secure_filename(f.filename)
     if not filename:
-        return jsonify({"error": "Invalid filename"}), 400
+        return None, (jsonify({"error": "Invalid filename"}), 400)
     ext = _Path(filename).suffix.lower()
     if ext not in _ALLOWED_EXTENSIONS:
-        return jsonify({"error": f"File type not allowed. Permitted: {', '.join(_ALLOWED_EXTENSIONS)}"}), 400
+        return None, (jsonify({"error": f"File type not allowed. Permitted: {', '.join(_ALLOWED_EXTENSIONS)}"}), 400)
+
+    if not replace and any(_Path(str(x.get("value", ""))).name.lower() == filename.lower() for x in (get_agent(notebook_id) or {}).get("sources", [])):
+        return None, (jsonify({"error": f"'{filename}' is already in this notebook."}), 409)
 
     # Read once to enforce size limit before writing to disk
     data = f.read(_MAX_UPLOAD_BYTES + 1)
     if len(data) > _MAX_UPLOAD_BYTES:
-        return jsonify({"error": "File exceeds 50 MB limit"}), 413
+        return None, (jsonify({"error": "File exceeds 50 MB limit"}), 413)
 
     # Magic-byte check for binary types
     if ext == '.pdf' and not data.startswith(b'%PDF'):
-        return jsonify({"error": "File content does not match declared type"}), 400
+        return None, (jsonify({"error": "File content does not match declared type"}), 400)
     if ext in {'.docx', '.xlsx', '.pptx'} and not data.startswith(b'PK\x03\x04'):
-        return jsonify({"error": "File content does not match declared type"}), 400
+        return None, (jsonify({"error": "File content does not match declared type"}), 400)
 
     try:
-        s3_store.put(_email(), agent_id, filename, data)
+        s3_store.put(email, notebook_id, filename, data)
     except s3_store.S3Error:
-        return jsonify({"error": "The file could not be stored. Try again."}), 502
+        return None, (jsonify({"error": "The file could not be stored. Try again."}), 502)
 
-    save_dir = UPLOADS_DIR / agent_id
+    save_dir = UPLOADS_DIR / notebook_id
     save_dir.mkdir(parents=True, exist_ok=True)
     save_path = save_dir / filename
     save_path.write_bytes(data)
 
-    # Append source to agent
-    sources = agent.get("sources", [])
-    sources.append({"type": "file", "value": str(save_path)})
-    update_agent(agent_id, {"sources": sources})
+    add_file_source(notebook_id, str(save_path))
 
     # Trigger re-index
     mgr = get_agent_manager()
     if mgr:
-        mgr.ensure_indexed(agent_id, force=True)
+        mgr.ensure_indexed(notebook_id, force=True)
+
+    return save_path, None
+
+
+@agent_bp.route("/<agent_id>/upload-source", methods=["POST"])
+@require_login
+def upload_source_file(agent_id):
+    """
+    Upload a file (PDF, TXT, CSV, MD) and add it as a source for this agent.
+    The file is saved to agent_uploads/<agent_id>/ and the source entry is added.
+    """
+    agent = _owned_agent(agent_id)
+    if not agent:
+        return jsonify({"error": "Agent not found"}), 404
+
+    save_path, err = save_upload(agent_id, _email())
+    if err:
+        return err
 
     return jsonify({
-        "message": f"File '{filename}' uploaded and indexing started.",
+        "message": f"File '{save_path.name}' uploaded and indexing started.",
         "file_path": str(save_path),
     })
 

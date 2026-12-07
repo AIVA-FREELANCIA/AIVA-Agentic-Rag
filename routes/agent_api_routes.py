@@ -3,7 +3,7 @@
 Access for local coding agents.
 
   /api/user/agent-tokens...   (browser session)  create / list / revoke tokens
-  /api/agent/v1/...           (Bearer aiva_...)  list notebooks, search, read sources, add a note
+  /api/agent/v1/...           (Bearer aiva_...)  list notebooks, search, read sources, add a note, upload a file
 
 Search is retrieval only: the agent gets passages back and does the reasoning
 itself, so no LLM call (and no key) is needed on our side.
@@ -20,9 +20,10 @@ from werkzeug.utils import secure_filename
 from agents.agent_indexer import (
     _read_file, _scrape_url, agent_is_indexed, is_notebook_file, search_agent_index,
 )
-from agents.agent_registry import get_agent_for_owner, list_agents, update_agent
+from agents.agent_registry import add_file_source, get_agent_for_owner, list_agents
 from app_state import get_agent_manager
 from modules import access, agent_tokens, s3_store
+from routes.agent_routes import save_upload
 
 logger = logging.getLogger(__name__)
 
@@ -208,10 +209,20 @@ def add_note(notebook_id):
     path = save_dir / filename
     path.write_text(text, encoding="utf-8")
 
-    sources = nb.get("sources", [])
-    sources.append({"type": "file", "value": str(path)})
-    update_agent(notebook_id, {"sources": sources})
+    add_file_source(notebook_id, str(path))
     mgr = get_agent_manager()
     if mgr:
         mgr.ensure_indexed(notebook_id, force=True)
     return jsonify({"message": "Note added. Indexing started.", "file": filename}), 201
+
+
+@agent_api_bp.route("/notebooks/<notebook_id>/files", methods=["POST"])
+def upload_file(notebook_id):
+    if g.agent_scope != "write":
+        return jsonify({"error": "This token is read-only."}), 403
+    if not _notebook(notebook_id):
+        return jsonify({"error": "Notebook not found."}), 404
+    path, err = save_upload(notebook_id, g.agent_email, replace=False)
+    if err:
+        return err
+    return jsonify({"message": "File uploaded. Indexing started.", "file": path.name}), 201

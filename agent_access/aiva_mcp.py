@@ -7,7 +7,7 @@ Environment:
   AIVA_TOKEN  an access token made in the AIVA app (Settings > API keys > Agent access)
 
 Tools: aiva_list_notebooks, aiva_search, aiva_list_sources, aiva_read_source,
-aiva_add_note. Search returns passages;
+aiva_add_note, aiva_upload_file. Search returns passages;
 the agent does the reasoning, so no LLM key is needed.
 """
 
@@ -17,6 +17,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 BASE = os.environ.get("AIVA_URL", "").rstrip("/")
 TOKEN = os.environ.get("AIVA_TOKEN", "")
@@ -76,18 +77,34 @@ TOOLS = [
             "required": ["notebook_id", "text"],
         },
     },
+    {
+        "name": "aiva_upload_file",
+        "description": "Upload one file from this computer into an AIVA notebook (pdf, docx, pptx, xlsx, csv, txt, md; up to 50 MB). Call once per file. A file name already in the notebook is refused. Needs a write token.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "notebook_id": {"type": "string"},
+                "path": {"type": "string", "description": "Full path of the file on this computer"},
+            },
+            "required": ["notebook_id", "path"],
+        },
+    },
 ]
 
 
-def call_api(method, path, body=None):
+FILE_TYPES = (".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".txt", ".md")
+MAX_FILE_BYTES = 50 * 1024 * 1024
+
+
+def call_api(method, path, body=None, raw=None, content_type="application/json", timeout=60):
     req = urllib.request.Request(
         BASE + "/api/agent/v1" + path,
-        data=json.dumps(body).encode() if body is not None else None,
+        data=raw if raw is not None else json.dumps(body).encode() if body is not None else None,
         method=method,
-        headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"},
+        headers={"Authorization": "Bearer " + TOKEN, "Content-Type": content_type, "User-Agent": "aiva-mcp/1.1"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         try:
@@ -97,6 +114,25 @@ def call_api(method, path, body=None):
         raise RuntimeError(f"AIVA answered HTTP {e.code}: {msg}")
     except urllib.error.URLError as e:
         raise RuntimeError(f"Could not reach AIVA: {e.reason}")
+
+
+def upload_file(notebook_id, path):
+    path = os.path.expanduser(path)
+    name = os.path.basename(path)
+    if not os.path.isfile(path):
+        raise RuntimeError("File not found: " + path)
+    if not name.lower().endswith(FILE_TYPES):
+        raise RuntimeError("File type not allowed. Use: " + ", ".join(FILE_TYPES))
+    if os.path.getsize(path) > MAX_FILE_BYTES:
+        raise RuntimeError("File is larger than 50 MB.")
+    with open(path, "rb") as f:
+        data = f.read()
+    b = uuid.uuid4().hex
+    head = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n")
+    return call_api("POST", f"/notebooks/{notebook_id}/files",
+                    raw=head.encode() + data + f"\r\n--{b}--\r\n".encode(),
+                    content_type="multipart/form-data; boundary=" + b, timeout=300)
 
 
 def run_tool(name, args):
@@ -115,6 +151,8 @@ def run_tool(name, args):
     if name == "aiva_add_note":
         return call_api("POST", f"/notebooks/{args['notebook_id']}/notes",
                         {"title": args.get("title", ""), "text": args["text"]})
+    if name == "aiva_upload_file":
+        return upload_file(args["notebook_id"], args["path"])
     raise RuntimeError("Unknown tool: " + name)
 
 
@@ -144,7 +182,7 @@ def main():
             reply(msg_id, {
                 "protocolVersion": msg.get("params", {}).get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "aiva-rag", "version": "1.0"},
+                "serverInfo": {"name": "aiva-rag", "version": "1.1"},
             })
         elif method == "tools/list":
             reply(msg_id, {"tools": TOOLS})

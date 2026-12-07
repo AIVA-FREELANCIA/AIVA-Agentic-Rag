@@ -17,8 +17,10 @@ Each agent has:
   - last_indexed : ISO timestamp or null
 """
 
+import functools
 import json
 import os
+import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -44,8 +46,22 @@ def _load() -> List[Dict]:
 
 def _save(agents: List[Dict]) -> None:
     AGENTS_DB.parent.mkdir(parents=True, exist_ok=True)
-    with open(AGENTS_DB, "w", encoding="utf-8") as f:
+    tmp = AGENTS_DB.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(agents, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, AGENTS_DB)   # readers never see a half-written file
+
+
+_lock = threading.RLock()
+
+
+def _locked(fn):
+    """Uploads and index threads write at the same time; without this one loses its change."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with _lock:
+            return fn(*args, **kwargs)
+    return wrapper
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -78,6 +94,7 @@ def get_agent_for_owner(agent_id: str, owner_id: str) -> Optional[Dict]:
     return agent
 
 
+@_locked
 def create_agent(
     name: str,
     description: str,
@@ -122,6 +139,7 @@ def create_agent(
     return agent
 
 
+@_locked
 def update_agent(agent_id: str, updates: Dict) -> Optional[Dict]:
     """Update any fields of an agent."""
     agents = _load()
@@ -139,6 +157,20 @@ def update_agent(agent_id: str, updates: Dict) -> Optional[Dict]:
     return None
 
 
+@_locked
+def add_file_source(agent_id: str, path: str) -> Optional[Dict]:
+    """Add a file to an agent's sources, once."""
+    agent = get_agent(agent_id)
+    if agent is None:
+        return None
+    sources = agent.get("sources", [])
+    src = {"type": "file", "value": path}
+    if src not in sources:
+        sources = sources + [src]
+    return update_agent(agent_id, {"sources": sources})
+
+
+@_locked
 def delete_agent(agent_id: str) -> bool:
     agents = _load()
     new = [a for a in agents if a["id"] != agent_id]

@@ -53,6 +53,7 @@ class AgentManager:
         self.embedding_model = embedding_model
         self._lock = threading.Lock()
         self._index_threads: Dict[str, threading.Thread] = {}
+        self._reindex: set = set()   # changed while being indexed; index again
         logger.info("[AgentManager] Initialised.")
 
     # ── Indexing ──────────────────────────────────────────────────────────────
@@ -73,17 +74,30 @@ class AgentManager:
 
         with self._lock:
             if agent_id in self._index_threads and self._index_threads[agent_id].is_alive():
-                logger.info(f"[AgentManager] Already indexing '{agent_id}', skipping duplicate.")
+                logger.info(f"[AgentManager] Already indexing '{agent_id}'.")
+                if force:
+                    self._reindex.add(agent_id)
                 return False
 
             def _run():
-                logger.info(f"[AgentManager] Background indexing: '{agent_id}'")
-                ok = index_agent(agent, self.embedding_model)
-                if ok:
-                    mark_indexed(agent_id)
-                    logger.info(f"[AgentManager] Indexing complete: '{agent_id}'")
-                else:
-                    logger.warning(f"[AgentManager] Indexing failed: '{agent_id}'")
+                while True:
+                    logger.info(f"[AgentManager] Background indexing: '{agent_id}'")
+                    try:
+                        current = get_agent(agent_id)   # sources may have changed since the last pass
+                        ok = current is not None and index_agent(current, self.embedding_model)
+                    except Exception:
+                        logger.exception(f"[AgentManager] Indexing crashed: '{agent_id}'")
+                        ok = False
+                    if ok:
+                        mark_indexed(agent_id)
+                        logger.info(f"[AgentManager] Indexing complete: '{agent_id}'")
+                    else:
+                        logger.warning(f"[AgentManager] Indexing failed: '{agent_id}'")
+                    with self._lock:
+                        if agent_id not in self._reindex:
+                            self._index_threads.pop(agent_id, None)
+                            return
+                        self._reindex.discard(agent_id)
 
             t = threading.Thread(target=_run, daemon=True, name=f"idx-{agent_id}")
             self._index_threads[agent_id] = t
