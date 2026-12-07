@@ -22,7 +22,7 @@ from agents.agent_indexer import (
 )
 from agents.agent_registry import get_agent_for_owner, list_agents, update_agent
 from app_state import get_agent_manager
-from modules import access, agent_tokens
+from modules import access, agent_tokens, s3_store
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +80,7 @@ def _bearer_auth():
         return jsonify({"error": "Too many requests. Slow down."}), 429
     g.agent_user = rec["user_id"]
     g.agent_scope = rec["scope"]
+    g.agent_email = rec.get("email", "")
 
 
 def _notebook(notebook_id):
@@ -196,6 +197,11 @@ def add_note(notebook_id):
         return jsonify({"error": "Note is larger than 200 KB."}), 413
     title = secure_filename(str(data.get("title", "")).strip()) or "agent-note"
     filename = f"{Path(title).stem[:60]}-{time.strftime('%Y%m%d-%H%M%S')}.md"
+
+    try:
+        s3_store.put(g.agent_email, notebook_id, filename, text.encode("utf-8"))
+    except s3_store.S3Error:
+        return jsonify({"error": "The note could not be stored. Try again."}), 502
 
     save_dir = UPLOADS_DIR / notebook_id
     save_dir.mkdir(parents=True, exist_ok=True)

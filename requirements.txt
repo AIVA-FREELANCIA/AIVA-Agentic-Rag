@@ -47,6 +47,7 @@ msgspec==0.20.0
 multidict==6.7.1
 mypy_extensions==1.1.0
 networkx==3.6.1
+boto3==1.44.19
 numpy>=2.1.0
 
 orjson==3.11.7

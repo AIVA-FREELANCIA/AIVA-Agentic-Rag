@@ -1899,7 +1899,8 @@ async function deleteNb(id, e) {
   const nb = notebooks.find(n => n.id === id);
   if (!confirm(`Delete notebook "${nb?.name}"?\nThis cannot be undone.`)) return;
   try {
-    await fetch(`/api/agents/${id}`, { method: 'DELETE' });
+    const r = await fetch(`/api/agents/${id}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Delete failed');
     if (activeNbId === id) selectNotebook(null);
     await loadNotebooks();
     toast('🗑️ Notebook deleted');

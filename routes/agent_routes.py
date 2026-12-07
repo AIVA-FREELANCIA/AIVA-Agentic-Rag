@@ -20,14 +20,15 @@ Endpoints:
 import os
 import logging
 from pathlib import Path
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, session
 
 from modules.auth import require_login, get_current_user_id
 from agents.agent_registry import (
     list_agents, get_agent, get_agent_for_owner, create_agent, update_agent,
     delete_agent, set_enabled
 )
-from agents.agent_indexer import agent_is_indexed, read_index_status
+from agents.agent_indexer import agent_is_indexed, is_notebook_file, read_index_status
+from modules import s3_store
 from app_state import get_agent_manager
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,16 @@ def _owned_agent(agent_id):
     reveal whether another user's notebook id exists.
     """
     return get_agent_for_owner(agent_id, get_current_user_id())
+
+
+def _email():
+    return session.get("aiva_verified_email", "")
+
+
+def _file_names(agent_id, sources):
+    """Names of the uploaded files among these sources."""
+    return {Path(s["value"]).name for s in sources or []
+            if s.get("type") == "file" and is_notebook_file(agent_id, s["value"])}
 
 
 # ── List / Create ─────────────────────────────────────────────────────────────
@@ -123,9 +134,16 @@ def get_one_agent(agent_id):
 @agent_bp.route("/<agent_id>", methods=["PUT"])
 @require_login
 def update_one_agent(agent_id):
-    if not _owned_agent(agent_id):
+    agent = _owned_agent(agent_id)
+    if not agent:
         return jsonify({"error": "Agent not found"}), 404
     data = request.get_json(silent=True) or {}
+    if "sources" in data:
+        try:
+            for name in _file_names(agent_id, agent.get("sources")) - _file_names(agent_id, data["sources"]):
+                s3_store.delete(_email(), agent_id, name)
+        except s3_store.S3Error:
+            return jsonify({"error": "Could not delete the stored copy. Try again."}), 502
     updated = update_agent(agent_id, data)
     if not updated:
         return jsonify({"error": "Agent not found"}), 404
@@ -144,6 +162,10 @@ def update_one_agent(agent_id):
 def delete_one_agent(agent_id):
     if not _owned_agent(agent_id):
         return jsonify({"error": "Agent not found"}), 404
+    try:
+        s3_store.delete_notebook(_email(), agent_id)
+    except s3_store.S3Error:
+        return jsonify({"error": "Could not delete the stored files. Try again."}), 502
     ok = delete_agent(agent_id)
     if not ok:
         return jsonify({"error": "Agent not found"}), 404
@@ -278,6 +300,11 @@ def upload_source_file(agent_id):
     if ext in {'.docx', '.xlsx', '.pptx'} and not data.startswith(b'PK\x03\x04'):
         return jsonify({"error": "File content does not match declared type"}), 400
 
+    try:
+        s3_store.put(_email(), agent_id, filename, data)
+    except s3_store.S3Error:
+        return jsonify({"error": "The file could not be stored. Try again."}), 502
+
     save_dir = UPLOADS_DIR / agent_id
     save_dir.mkdir(parents=True, exist_ok=True)
     save_path = save_dir / filename
@@ -376,6 +403,12 @@ def save_source_file(agent_id, src_idx):
     mgr = get_agent_manager()
     if mgr:
         mgr.ensure_indexed(agent_id, force=True)
+
+    if is_notebook_file(agent_id, str(abs_path)):
+        try:
+            s3_store.put(_email(), agent_id, abs_path.name, abs_path.read_bytes())
+        except s3_store.S3Error:
+            return jsonify({"error": "Saved here, but the stored copy was not updated. Save again."}), 502
 
     return jsonify({"success": True, "message": "Saved and re-indexing started."})
 
