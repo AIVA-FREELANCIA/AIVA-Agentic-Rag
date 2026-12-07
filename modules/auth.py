@@ -6,6 +6,7 @@ Handles user login, session management, and document access permissions.
 
 import os
 import csv
+import copy
 import time
 import uuid
 import hashlib
@@ -263,6 +264,17 @@ def get_user_access(designation):
             user_access.append(doc_name)
     
     return user_access
+
+
+def visible_documents(doc_manager):
+    """A view of the shared doc_manager holding only documents access.csv grants this user."""
+    if doc_manager is None:
+        return None
+    access = get_user_access(session.get('user_designation'))
+    view = copy.copy(doc_manager)
+    view.loaded_documents = {k: v for k, v in doc_manager.loaded_documents.items() if k in access}
+    view.search_cache = {}
+    return view
 
 
 def require_login(f):

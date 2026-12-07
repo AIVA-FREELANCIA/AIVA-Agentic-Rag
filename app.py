@@ -18,6 +18,7 @@ from routes.system_routes import system_bp
 from routes.document_routes import document_bp
 from routes.chat_routes import chat_bp
 from modules import access
+from modules.auth import get_user_access
 from config import config as app_config
 
 # -------------------------------------------------------
@@ -52,19 +53,19 @@ else:
     app.config['SESSION_COOKIE_SECURE'] = False
 
 # -------------------------------------------------------
-# Public Embedding Asset Route (no auth)
+# Embedding Asset Route (only documents access.csv grants the user)
 # Example: /embedding/<doc_name>/images/<file.png>
 # Serves from: {PROJECT_ROOT}/embedding/...
 # -------------------------------------------------------
 @app.route('/embedding/<path:filename>')
 def serve_embedding_asset(filename: str):
     """
-    Publicly serves files from EMBEDDINGS_DIR, e.g.
+    Serves files from EMBEDDINGS_DIR, e.g.
       /embedding/<doc_name>/images/<file.png>
 
     - Prevents path traversal
     - Guesses content-type
-    - Adds public cache headers
+    - Adds private cache headers
     - Prints resolved absolute path on 404 for easy debugging
     """
     base_dir = Path(app_config.EMBEDDINGS_DIR).resolve()
@@ -78,6 +79,10 @@ def serve_embedding_asset(filename: str):
     except ValueError:
         abort(403)
 
+    doc_name = abs_path.relative_to(base_dir).parts[:1]
+    if not doc_name or doc_name[0] not in get_user_access(session.get('user_designation')):
+        raise NotFound()
+
     if not abs_path.is_file():
         print(f"[embedding 404] Tried: {abs_path}")  # helpful in console
         raise NotFound()
@@ -85,7 +90,7 @@ def serve_embedding_asset(filename: str):
     ctype, _ = mimetypes.guess_type(str(abs_path))
     resp = make_response(send_file(str(abs_path), mimetype=ctype or 'application/octet-stream'))
     # Cache (tune if needed)
-    resp.headers['Cache-Control'] = 'public, max-age=86400, immutable'
+    resp.headers['Cache-Control'] = 'private, max-age=86400, immutable'
     return resp
 
 # -------------------------------------------------------

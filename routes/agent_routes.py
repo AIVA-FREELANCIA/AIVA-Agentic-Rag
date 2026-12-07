@@ -347,10 +347,8 @@ def read_source_file(agent_id, src_idx):
 
     abs_path = _Path(src["value"]).resolve()
     allowed  = fa._get_allowed_root()
-    try:
-        abs_path.relative_to(allowed)
-    except ValueError:
-        return jsonify({"error": "Path outside allowed root"}), 403
+    if not is_notebook_file(agent_id, str(abs_path)):
+        return jsonify({"error": "Source not found"}), 404
 
     rel_path = str(abs_path.relative_to(allowed))
     result   = fa.read_file_content(rel_path)
@@ -378,10 +376,8 @@ def save_source_file(agent_id, src_idx):
 
     abs_path = _Path(src["value"]).resolve()
     allowed  = fa._get_allowed_root()
-    try:
-        abs_path.relative_to(allowed)
-    except ValueError:
-        return jsonify({"error": "Path outside allowed root"}), 403
+    if not is_notebook_file(agent_id, str(abs_path)):
+        return jsonify({"error": "Source not found"}), 404
 
     rel_path = str(abs_path.relative_to(allowed))
     data     = request.get_json() or {}

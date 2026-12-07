@@ -23,7 +23,7 @@ from modules.utils import (
     format_loaded_documents_response,
     is_query_about_documents,
 )
-from modules.auth import require_login, get_current_user_id
+from modules.auth import require_login, get_current_user_id, visible_documents
 from modules import user_keys
 from app_state import get_system_state, get_active_llm, get_user_context_manager
 from config import PAGE_SPECIFIC_TEMPLATE, config as app_config
@@ -73,7 +73,7 @@ def get_managers_and_llm():
         active_llm, _ = get_active_llm()
     # Per-user conversation memory: never hand out the shared global context.
     context_manager = get_user_context_manager(get_current_user_id())
-    return doc_manager, context_manager, active_llm, None
+    return visible_documents(doc_manager), context_manager, active_llm, None
 
 
 def _llm_invoke(prompt):

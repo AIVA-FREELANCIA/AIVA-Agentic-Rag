@@ -367,64 +367,8 @@ def get_document_image(doc_name, relpath):
         logger.error(f"Error serving image: {e}", exc_info=True)
         return jsonify({'error': 'Internal server error'}), 500
 
-_UPLOAD_ALLOWED_EXTENSIONS = {'.pdf', '.pptx', '.ppt', '.docx', '.doc', '.txt', '.md', '.csv', '.xlsx'}
-_UPLOAD_MAX_BYTES = 50 * 1024 * 1024  # 50 MB
-
 @document_bp.route('/documents/upload', methods=['POST'])
 @require_login
 def api_upload_document():
-    """Upload and process a new document"""
-    try:
-        from app_state import get_system_state, app_config
-        from unified_document_processor import MultiFormatDocumentProcessor
-        from werkzeug.utils import secure_filename
-
-        system_initialized, _, doc_manager, _, _, _, _ = get_system_state()
-        if not system_initialized:
-            return jsonify({'error': 'System not properly initialized'}), 500
-
-        if 'file' not in request.files:
-            return jsonify({'error': 'No file provided'}), 400
-
-        file = request.files['file']
-        if not file.filename:
-            return jsonify({'error': 'No selected file'}), 400
-
-        filename = secure_filename(file.filename)
-        if not filename:
-            return jsonify({'error': 'Invalid filename'}), 400
-
-        ext = Path(filename).suffix.lower()
-        if ext not in _UPLOAD_ALLOWED_EXTENSIONS:
-            return jsonify({'error': f'File type not allowed. Permitted: {", ".join(_UPLOAD_ALLOWED_EXTENSIONS)}'}), 400
-
-        # Enforce size limit before writing to disk
-        data = file.read(_UPLOAD_MAX_BYTES + 1)
-        if len(data) > _UPLOAD_MAX_BYTES:
-            return jsonify({'error': 'File exceeds 50 MB limit'}), 413
-
-        # Magic-byte check for binary types
-        if ext == '.pdf' and not data.startswith(b'%PDF'):
-            return jsonify({'error': 'File content does not match declared type'}), 400
-        if ext in {'.docx', '.pptx', '.xlsx'} and not data.startswith(b'PK\x03\x04'):
-            return jsonify({'error': 'File content does not match declared type'}), 400
-
-        data_dir = os.path.join(app_config.PROJECT_ROOT, "data")
-        os.makedirs(data_dir, exist_ok=True)
-        file_path = os.path.join(data_dir, filename)
-        with open(file_path, 'wb') as fh:
-            fh.write(data)
-
-        # Process the document
-        processor = MultiFormatDocumentProcessor()
-        processor.process_file(file_path, app_config.EMBEDDINGS_DIR)
-
-        # Reload documents into memory
-        if doc_manager:
-            doc_manager.load_all_documents()
-
-        return jsonify({'status': 'success', 'message': f'File {filename} uploaded and processed.'})
-
-    except Exception as e:
-        logger.error(f"Error uploading document: {e}", exc_info=True)
-        return jsonify({'error': 'Upload failed. Please try again.'}), 500
+    """Off: this library is shared by every user, so uploads go to a notebook instead."""
+    return jsonify({'error': 'Open or create a notebook first, then upload the file there.'}), 403

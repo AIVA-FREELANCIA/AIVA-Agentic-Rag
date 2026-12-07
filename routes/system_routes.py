@@ -1,5 +1,5 @@
 from flask import Blueprint, jsonify, session
-from modules.auth import require_login
+from modules.auth import require_login, visible_documents
 from app_state import get_system_state
 from modules.utils import get_document_statistics
 import logging
@@ -48,7 +48,7 @@ def api_get_stats():
         if not system_initialized or not doc_manager:
             return jsonify({'error': 'System not ready'}), 503
         
-        stats = get_document_statistics(doc_manager)
+        stats = get_document_statistics(visible_documents(doc_manager))
         return jsonify(stats)
         
     except Exception as e:
