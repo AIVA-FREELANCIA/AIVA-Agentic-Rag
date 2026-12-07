@@ -139,6 +139,8 @@ app.register_blueprint(key_bp)
 from routes.agent_api_routes import token_bp, agent_api_bp
 app.register_blueprint(token_bp)
 app.register_blueprint(agent_api_bp)
+from routes.profile_routes import profile_bp
+app.register_blueprint(profile_bp)
 app.register_blueprint(system_bp)
 app.register_blueprint(document_bp, url_prefix='/api')
 app.register_blueprint(chat_bp)

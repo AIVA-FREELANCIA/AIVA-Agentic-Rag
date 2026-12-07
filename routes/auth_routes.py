@@ -160,6 +160,7 @@ def aiva():
         response = make_response(render_template(
             'graphrag_chat_ui.html',
             user_name=display_name,
+            user_email=session.get('aiva_verified_email', ''),
             user_initial=(display_name[:1] or 'A').upper(),
         ))
         response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Profile - AIVA Agentic RAG</title>
+<link rel="icon" href="{{ url_for('static', filename='favicon.png') }}" type="image/png"/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"/>
+<script>
+  try { document.documentElement.setAttribute('data-theme', localStorage.getItem('aiva-theme') === 'light' ? 'light' : 'dark'); } catch (e) {}
+</script>
+<style>
+  :root { color-scheme: dark; --bg:#0a0a0a; --s1:#141414; --s2:#1a1a1a; --line:#333; --t:#f5f5f5; --t3:#8a8a8a; --acc:#89aacc; --cta:#fff; --cta-t:#0a0a0a; --bad:#f87171; }
+  [data-theme="light"] { color-scheme: light; --bg:#fafafa; --s1:#fff; --s2:#f3f4f6; --line:#d6d9df; --t:#0c0d10; --t3:#5f6672; --acc:#35689b; --cta:#0a0a0a; --cta-t:#fafafa; --bad:#c62828; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--t); font: 14.5px Inter, system-ui, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 16px; }
+  a { color: var(--acc); text-decoration: none; }
+  h1 { margin: 24px 0 4px; font-size: 26px; font-weight: 600; letter-spacing: -.015em; }
+  p { margin: 0; color: var(--t3); }
+  .card { margin-top: 24px; padding: 20px; background: var(--s1); border: 1px solid var(--line); border-radius: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; border: 0; padding: 0; min-width: 0; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 13px; font-weight: 500; }
+  input { display: block; width: 100%; height: 42px; margin-top: 6px; padding: 0 14px; font: inherit; font-weight: 400; color: inherit; background: var(--s2); border: 1px solid var(--line); border-radius: 10px; }
+  input:read-only { color: var(--t3); }
+  input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+  button { height: 40px; padding: 0 20px; border: 0; border-radius: 9999px; background: var(--cta); color: var(--cta-t); font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #msg { min-height: 20px; margin: 12px 0; }
+  #msg.bad { color: var(--bad); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <a href="{{ url_for('auth.aiva') }}">&larr; Back to AIVA</a>
+  <h1>Your profile</h1>
+  <p>Shared with AIVA HQ and every AIVA product.</p>
+  <form class="card" id="form">
+    <label>Sign-in email <input type="email" value="{{ email }}" readonly/></label>
+    <fieldset class="grid" id="fields" hidden>
+      <label>Full name <input name="p_name" maxlength="120" autocomplete="name"/></label>
+      <label>Mobile number <input name="p_phone" type="tel" maxlength="40" autocomplete="tel"/></label>
+      <label>City <input name="p_city" maxlength="80"/></label>
+      <label>Date of birth <input name="p_dob" type="date"/></label>
+      <label>LinkedIn <input name="p_linkedin" maxlength="300"/></label>
+      <label>GitHub <input name="p_github" maxlength="300"/></label>
+      <label>Portfolio <input name="p_portfolio" maxlength="300"/></label>
+    </fieldset>
+    <p id="msg" role="status">Loading your profile...</p>
+    <button type="submit" id="save" hidden disabled>Save changes</button>
+    <button type="button" id="retry" hidden>Try again</button>
+  </form>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const inputs = [...document.querySelectorAll('#fields input')];
+  let saved = {};
+
+  function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'bad' : ''; }
+  function changes() {
+    return Object.fromEntries(inputs.map(i => [i.name, i.value.trim()]).filter(([k, v]) => v !== saved[k]));
+  }
+  function sync() { $('save').disabled = !Object.keys(changes()).length; }
+  function show(details) {
+    saved = details;
+    inputs.forEach(i => { i.value = details[i.name]; });
+    sync();
+  }
+  async function call(method, body) {
+    const r = await fetch('/api/profile', { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.details) throw new Error(d.error || 'Profile is unavailable');
+    return d.details;
+  }
+  async function load() {
+    say('Loading your profile...'); $('retry').hidden = true;
+    try { show(await call('GET')); say(''); $('fields').hidden = $('save').hidden = false; }
+    catch (e) { say(e.message, true); $('retry').hidden = false; }
+  }
+  $('form').addEventListener('input', () => { say(''); sync(); });
+  $('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const c = changes();
+    if (!Object.keys(c).length) return;
+    $('fields').disabled = $('save').disabled = true; say('Saving...');
+    try { show(await call('PATCH', c)); say('Saved.'); }
+    catch (err) { say(err.message, true); }
+    $('fields').disabled = false; sync();
+  });
+  $('retry').addEventListener('click', load);
+  load();
+</script>
+</body>
+</html>
