@@ -39,7 +39,14 @@ def _load() -> List[Dict]:
         return []
     try:
         with open(AGENTS_DB, "r", encoding="utf-8") as f:
-            return json.load(f)
+            agents = json.load(f)
+        for a in agents:   # older uploads could list the same file twice
+            seen = []
+            for s in a.get("sources", []):
+                if s not in seen:
+                    seen.append(s)
+            a["sources"] = seen
+        return agents
     except Exception:
         return []
 

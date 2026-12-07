@@ -10,6 +10,7 @@ Search is retrieval only: the agent gets passages back and does the reasoning
 itself, so no LLM call (and no key) is needed on our side.
 """
 
+import base64
 import hashlib
 import json
 import logging
@@ -17,16 +18,18 @@ import time
 from pathlib import Path
 
 from flask import Blueprint, g, jsonify, request, session
+from itsdangerous import BadData
 from werkzeug.utils import secure_filename
 
 from agents.agent_indexer import (
-    INDEXES_DIR, _read_file, _scrape_url, agent_is_indexed, is_notebook_file, search_agent_index,
+    INDEXES_DIR, _read_file, _scrape_url, agent_is_indexed, is_notebook_file, read_index_status,
+    search_agent_index,
 )
 from agents.agent_registry import (
     add_file_source, add_source, create_agent, get_agent_for_owner, list_agents, remove_source,
 )
 from app_state import get_agent_manager
-from modules import access, agent_tokens, s3_store
+from modules import access, agent_tokens, s3_store, source_view
 from routes.agent_routes import save_upload
 
 logger = logging.getLogger(__name__)
@@ -75,6 +78,8 @@ agent_api_bp = Blueprint("agent_api", __name__, url_prefix="/api/agent/v1")
 
 @agent_api_bp.before_request
 def _bearer_auth():
+    if request.endpoint == "agent_api.upload_by_ticket":   # the signed link is the proof
+        return
     header = request.headers.get("Authorization", "")
     rec = agent_tokens.verify(header[7:].strip()) if header.startswith("Bearer ") else None
     if not rec:
@@ -124,6 +129,9 @@ def search(notebook_id):
     mgr = get_agent_manager()
     if mgr is None:
         return jsonify({"error": "Server is still starting. Try again shortly."}), 503
+    if read_index_status(notebook_id)["status"] == "no_text":
+        return jsonify({"notebook": nb["name"], "results": [],
+                        "note": "The sources have no readable text, usually because they are scans. Use aiva_view_page."})
     if not agent_is_indexed(notebook_id):
         mgr.ensure_indexed(notebook_id)
         return jsonify({"error": "Notebook is still being indexed. Try again shortly."}), 409
@@ -187,6 +195,41 @@ def read_source(notebook_id, source_id):
         "total_chars": len(text),
         "next_offset": end if end < len(text) else None,
     })
+
+
+@agent_api_bp.route("/notebooks/<notebook_id>/sources/<source_id>/pages/<int:number>", methods=["GET"])
+def view_page(notebook_id, source_id, number):
+    nb = _notebook(notebook_id)
+    if not nb:
+        return jsonify({"error": "Notebook not found."}), 404
+    match = next(((name, s) for sid, name, s in _sources(nb) if sid == source_id), None)
+    value = str(match[1].get("value", "")) if match else ""
+    if not match or match[1].get("type") != "file" or not is_notebook_file(notebook_id, value) or not Path(value).is_file():
+        return jsonify({"error": "Source not found."}), 404
+    try:
+        jpeg, total = source_view.page_jpeg(value, number)
+    except source_view.ViewError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"name": match[0], "page": number, "total_pages": total,
+                    "image_base64": base64.b64encode(jpeg).decode()})
+
+
+@agent_api_bp.route("/uploads/<ticket>", methods=["POST"])
+def upload_by_ticket(ticket):
+    from routes.mcp_routes import upload_tickets
+    try:
+        t = upload_tickets().loads(ticket, max_age=600)
+    except BadData:
+        return jsonify({"error": "This upload link has expired. Ask for a new one."}), 401
+    live = any(x["id"] == t["token"] and x["scope"] == "write" for x in agent_tokens.list_for(t["user"]))
+    if not live or not access.email_allowed(t["email"]) or not agent_tokens.rate_ok(t["token"]):
+        return jsonify({"error": "This upload link no longer works."}), 403
+    if not get_agent_for_owner(t["nb"], t["user"]):
+        return jsonify({"error": "Notebook not found."}), 404
+    path, err = save_upload(t["nb"], t["email"], replace=False)
+    if err:
+        return err
+    return jsonify({"message": "File uploaded. Indexing started.", "file": path.name}), 201
 
 
 @agent_api_bp.route("/notebooks/<notebook_id>/notes", methods=["POST"])

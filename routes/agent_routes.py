@@ -20,7 +20,7 @@ Endpoints:
 import os
 import logging
 from pathlib import Path
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, Response, jsonify, request, session
 
 from modules.auth import require_login, get_current_user_id
 from agents.agent_registry import (
@@ -28,7 +28,7 @@ from agents.agent_registry import (
     delete_agent, set_enabled, add_file_source
 )
 from agents.agent_indexer import agent_is_indexed, is_notebook_file, read_index_status
-from modules import s3_store
+from modules import s3_store, source_view
 from app_state import get_agent_manager
 
 logger = logging.getLogger(__name__)
@@ -265,18 +265,24 @@ def save_upload(notebook_id, email, replace=True):
     if not f.filename:
         return None, (jsonify({"error": "Empty filename"}), 400)
 
+    return store_file(notebook_id, email, f.filename, f.read(MAX_UPLOAD_BYTES + 1), replace)
+
+
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
+
+
+def store_file(notebook_id, email, raw_name, data, replace, copy_to_s3=True):
     from werkzeug.utils import secure_filename
     from pathlib import Path as _Path
 
     _ALLOWED_EXTENSIONS = {'.pdf', '.txt', '.csv', '.md', '.docx', '.xlsx', '.pptx'}
-    _MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
     # Magic-byte prefixes for allowed binary types
     _MAGIC = {
         b'%PDF': '.pdf',
         b'PK\x03\x04': None,  # ZIP-based: docx/xlsx/pptx — validated by extension
     }
 
-    filename = secure_filename(f.filename)
+    filename = secure_filename(raw_name)
     if not filename:
         return None, (jsonify({"error": "Invalid filename"}), 400)
     ext = _Path(filename).suffix.lower()
@@ -286,9 +292,7 @@ def save_upload(notebook_id, email, replace=True):
     if not replace and any(_Path(str(x.get("value", ""))).name.lower() == filename.lower() for x in (get_agent(notebook_id) or {}).get("sources", [])):
         return None, (jsonify({"error": f"'{filename}' is already in this notebook."}), 409)
 
-    # Read once to enforce size limit before writing to disk
-    data = f.read(_MAX_UPLOAD_BYTES + 1)
-    if len(data) > _MAX_UPLOAD_BYTES:
+    if len(data) > MAX_UPLOAD_BYTES:
         return None, (jsonify({"error": "File exceeds 50 MB limit"}), 413)
 
     # Magic-byte check for binary types
@@ -298,7 +302,8 @@ def save_upload(notebook_id, email, replace=True):
         return None, (jsonify({"error": "File content does not match declared type"}), 400)
 
     try:
-        s3_store.put(email, notebook_id, filename, data)
+        if copy_to_s3:
+            s3_store.put(email, notebook_id, filename, data)
     except s3_store.S3Error:
         return None, (jsonify({"error": "The file could not be stored. Try again."}), 502)
 
@@ -367,6 +372,83 @@ def read_source_file(agent_id, src_idx):
     if "error" in result:
         return jsonify(result), 400
     return jsonify(result)
+
+
+def _source_path(agent_id, src_idx):
+    """The real path of an uploaded source in the user's own notebook, or None."""
+    agent = _owned_agent(agent_id)
+    sources = agent.get("sources", []) if agent else []
+    if src_idx >= len(sources) or sources[src_idx].get("type") != "file":
+        return None
+    path = Path(sources[src_idx]["value"])
+    return path if is_notebook_file(agent_id, str(path)) and path.is_file() else None
+
+
+@agent_bp.route("/<agent_id>/sources/<int:src_idx>/markdown", methods=["GET"])
+@require_login
+def source_markdown(agent_id, src_idx):
+    path = _source_path(agent_id, src_idx)
+    if not path:
+        return jsonify({"error": "Source not found"}), 404
+    try:
+        return jsonify({"name": path.name, "markdown": source_view.to_markdown(path),
+                        "pages": source_view.page_count(path)})
+    except source_view.ViewError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@agent_bp.route("/<agent_id>/sources/<int:src_idx>/pages/<int:number>", methods=["GET"])
+@require_login
+def source_page(agent_id, src_idx, number):
+    path = _source_path(agent_id, src_idx)
+    if not path:
+        return jsonify({"error": "Source not found"}), 404
+    try:
+        jpeg, _ = source_view.page_jpeg(path, number)
+    except source_view.ViewError as e:
+        return jsonify({"error": str(e)}), 400
+    return Response(jpeg, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+# ── Files added in HQ ─────────────────────────────────────────────────────────
+
+@agent_bp.route("/<agent_id>/hq-files", methods=["GET"])
+@require_login
+def list_hq_files(agent_id):
+    """Files the user added in HQ, which are in no notebook yet."""
+    from werkzeug.utils import secure_filename
+    agent = _owned_agent(agent_id)
+    if not agent:
+        return jsonify({"error": "Agent not found"}), 404
+    try:
+        files = s3_store.list_hq_files(_email()) or []
+    except s3_store.S3Error:
+        return jsonify({"error": "Could not reach the file storage. Try again."}), 502
+    have = {Path(str(s.get("value", ""))).name.lower() for s in agent.get("sources", [])}
+    for f in files:
+        f["added"] = secure_filename(f["name"]).lower() in have
+    return jsonify({"files": files})
+
+
+@agent_bp.route("/<agent_id>/hq-files", methods=["POST"])
+@require_login
+def add_hq_file(agent_id):
+    if not _owned_agent(agent_id):
+        return jsonify({"error": "Agent not found"}), 404
+    name = str((request.get_json(silent=True) or {}).get("name", ""))
+    try:
+        if name not in {f["name"] for f in s3_store.list_hq_files(_email()) or []}:
+            return jsonify({"error": "File not found"}), 404
+        data = s3_store.get_hq_file(_email(), name, MAX_UPLOAD_BYTES)
+    except s3_store.S3Error:
+        return jsonify({"error": "Could not reach the file storage. Try again."}), 502
+    if data is None:
+        return jsonify({"error": "File exceeds 50 MB limit"}), 413
+    # It is already in S3, so a second copy would show twice in HQ.
+    path, err = store_file(agent_id, _email(), name, data, replace=False, copy_to_s3=False)
+    if err:
+        return err
+    return jsonify({"message": "Added. Indexing started.", "file": path.name}), 201
 
 
 @agent_bp.route("/<agent_id>/sources/<int:src_idx>/save", methods=["POST"])

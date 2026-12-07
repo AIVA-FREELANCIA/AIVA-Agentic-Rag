@@ -139,6 +139,8 @@ app.register_blueprint(key_bp)
 from routes.agent_api_routes import token_bp, agent_api_bp
 app.register_blueprint(token_bp)
 app.register_blueprint(agent_api_bp)
+from routes.mcp_routes import mcp_bp
+app.register_blueprint(mcp_bp)
 from routes.profile_routes import profile_bp
 app.register_blueprint(profile_bp)
 app.register_blueprint(system_bp)
@@ -174,7 +176,7 @@ _PUBLIC_ENDPOINTS = {
 def require_allowed_email():
     if request.method == 'OPTIONS' or request.endpoint in _PUBLIC_ENDPOINTS:
         return
-    if request.blueprint == 'agent_api':   # checks the token owner's email itself
+    if request.blueprint in ('agent_api', 'agent_mcp'):   # check the token owner's email themselves
         return
     if access.email_allowed(session.get('aiva_verified_email')):
         return

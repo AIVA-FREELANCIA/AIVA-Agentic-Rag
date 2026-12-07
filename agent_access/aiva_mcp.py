@@ -7,7 +7,7 @@ Environment:
   AIVA_TOKEN  an access token made in the AIVA app (Settings > API keys > Agent access)
 
 Tools: aiva_list_notebooks, aiva_search, aiva_list_sources, aiva_read_source,
-aiva_add_note, aiva_upload_file, aiva_create_notebook,
+aiva_view_page, aiva_add_note, aiva_upload_file, aiva_create_notebook,
 aiva_index_status, aiva_add_link, aiva_remove_source. Search returns passages;
 the agent does the reasoning, so no LLM key is needed.
 """
@@ -20,8 +20,12 @@ import urllib.parse
 import urllib.request
 import uuid
 
-BASE = os.environ.get("AIVA_URL", "").rstrip("/")
-TOKEN = os.environ.get("AIVA_TOKEN", "")
+VERSION = "1.3"
+BASE = os.environ.get("AIVA_URL", "").strip().rstrip("/")
+for _page in ("/aiva", "/mcp"):   # easy to paste by mistake
+    if BASE.endswith(_page):
+        BASE = BASE[:-len(_page)]
+TOKEN = os.environ.get("AIVA_TOKEN", "").strip()
 
 TOOLS = [
     {
@@ -61,6 +65,19 @@ TOOLS = [
                 "source_id": {"type": "string", "description": "From aiva_list_sources"},
                 "offset": {"type": "integer", "description": "Character to start at (default 0)"},
                 "limit": {"type": "integer", "description": "Characters to return, up to 50000 (default 20000)"},
+            },
+            "required": ["notebook_id", "source_id"],
+        },
+    },
+    {
+        "name": "aiva_view_page",
+        "description": "See one page of a PDF source as a picture. Use it for images, diagrams, tables and scanned pages, then save what you read with aiva_add_note so it becomes searchable.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "notebook_id": {"type": "string"},
+                "source_id": {"type": "string", "description": "From aiva_list_sources"},
+                "page": {"type": "integer", "description": "Page number, from 1 (default 1)"},
             },
             "required": ["notebook_id", "source_id"],
         },
@@ -183,9 +200,24 @@ def upload_file(notebook_id, path):
                     content_type="multipart/form-data; boundary=" + b, timeout=300)
 
 
-def run_tool(name, args):
-    if not BASE or not TOKEN:
+def quote(value):
+    return urllib.parse.quote(str(value), safe="")
+
+
+def content(out):
+    """MCP content for a tool's result; a page picture is sent as an image."""
+    out = dict(out)
+    image = out.pop("image_base64", None)
+    parts = [{"type": "text", "text": json.dumps(out, indent=2)}]
+    if image:
+        parts.insert(0, {"type": "image", "data": image, "mimeType": "image/jpeg"})
+    return parts
+
+
+def run_tool(name, args, call_api=call_api):
+    if call_api is globals()["call_api"] and not (BASE and TOKEN):
         raise RuntimeError("Set AIVA_URL and AIVA_TOKEN in the MCP server's environment.")
+    args = {k: quote(v) if k in ("notebook_id", "source_id") else v for k, v in args.items()}
     if name == "aiva_list_notebooks":
         return call_api("GET", "/notebooks")
     if name == "aiva_search":
@@ -196,6 +228,8 @@ def run_tool(name, args):
     if name == "aiva_read_source":
         qs = urllib.parse.urlencode({p: args[p] for p in ("offset", "limit") if p in args})
         return call_api("GET", f"/notebooks/{args['notebook_id']}/sources/{args['source_id']}?{qs}")
+    if name == "aiva_view_page":
+        return call_api("GET", f"/notebooks/{args['notebook_id']}/sources/{args['source_id']}/pages/{int(args.get('page', 1))}")
     if name == "aiva_add_note":
         return call_api("POST", f"/notebooks/{args['notebook_id']}/notes",
                         {"title": args.get("title", ""), "text": args["text"]})
@@ -223,6 +257,7 @@ def reply(msg_id, result=None, error=None):
 
 
 def main():
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")   # Windows defaults to another encoding
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -238,7 +273,7 @@ def main():
             reply(msg_id, {
                 "protocolVersion": msg.get("params", {}).get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "aiva-rag", "version": "1.2"},
+                "serverInfo": {"name": "aiva-rag", "version": VERSION},
             })
         elif method == "tools/list":
             reply(msg_id, {"tools": TOOLS})
@@ -246,7 +281,7 @@ def main():
             p = msg.get("params", {})
             try:
                 out = run_tool(p.get("name", ""), p.get("arguments") or {})
-                reply(msg_id, {"content": [{"type": "text", "text": json.dumps(out, indent=2)}]})
+                reply(msg_id, {"content": content(out)})
             except Exception as e:
                 reply(msg_id, {"content": [{"type": "text", "text": str(e)}], "isError": True})
         elif method == "ping":

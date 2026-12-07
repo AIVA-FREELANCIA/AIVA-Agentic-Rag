@@ -60,7 +60,7 @@ def _friendly_error(raw: str) -> str:
 
 
 def read_index_status(agent_id: str) -> Dict:
-    """Return {"status": "...", "error": ""}. Status: pending|indexing|indexed|failed."""
+    """Return {"status": "...", "error": ""}. Status: pending|indexing|indexed|no_text|failed."""
     status_file = INDEXES_DIR / agent_id / "_status.json"
 
     if agent_is_indexed(agent_id):
@@ -196,13 +196,15 @@ def _read_file(path: str) -> str:
         if suffix == ".pdf":
             try:
                 import fitz  # PyMuPDF
-                doc = fitz.open(str(p))
-                pages = []
-                for page in doc:
-                    text = page.get_text("text")
-                    if text.strip():
-                        pages.append(text)
-                doc.close()
+                from modules.source_view import PDF_LOCK
+                with PDF_LOCK:
+                    doc = fitz.open(str(p))
+                    pages = []
+                    for page in doc:
+                        text = page.get_text("text")
+                        if text.strip():
+                            pages.append(text)
+                    doc.close()
                 return "\n\n".join(pages)
             except ImportError:
                 logger.error("[indexer] PyMuPDF (fitz) not installed — cannot read PDF")
@@ -408,7 +410,7 @@ def index_agent(agent: Dict, embedding_model) -> bool:
             return True
         msg = f"No text could be extracted from any source for agent '{agent_id}'"
         logger.warning(f"[indexer] ❌ {msg}")
-        _write_status(agent_id, "failed", ERR_NO_TEXT)
+        _write_status(agent_id, "no_text")
         return False
 
     # Saved first: keyword search works from this alone. The old vector index no

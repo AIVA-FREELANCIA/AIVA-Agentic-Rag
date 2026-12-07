@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="theme-color" content="#0a0a0a"/>
   <title>AIVA — Notebook RAG</title>
-  <link rel="icon" type="image/png" href="/static/Agentic-rag-circle-logo.png">
+  <link rel="icon" type="image/png" href="/static/aiva-ai-favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
@@ -1107,7 +1107,7 @@
       backdrop-filter:none; -webkit-backdrop-filter:none;
     }
     .left-panel .lp-header { border-bottom:1px solid var(--rx-line); padding:16px 14px; }
-    .lp-logo { width:36px; height:36px; border-radius:50%; object-fit:contain; background:#0a0a0a; }
+    .lp-logo { width:28px; height:28px; border-radius:0; object-fit:contain; }
     .left-panel .brand-text strong { color:var(--rx-t); font-size:15px; font-weight:600; letter-spacing:-.015em; }
     .left-panel .brand-text span { color:var(--rx-t3); font-size:12px; letter-spacing:0; text-transform:none; }
     .left-panel .btn-new {
@@ -1198,7 +1198,7 @@
     /* ── Messages ── */
     .msg-row.ai .bubble { background:var(--rx-s1); border:1px solid var(--rx-line); color:var(--rx-t); }
     .msg-row.user .bubble { background:var(--user-bubble-bg); border:1px solid transparent; color:var(--user-bubble-txt); }
-    .msg-row.ai .msg-avatar { background:#0a0a0a; border-color:var(--rx-line2); }
+    .msg-row.ai .msg-avatar { background:transparent; border-color:transparent; }
     .src-tag { background:var(--rx-s2); border:1px solid var(--rx-line); color:var(--rx-t2); }
     .sys-msg { color:var(--rx-t3); }
 
@@ -1226,6 +1226,9 @@
     .rp-toggle { color:var(--rx-t3); width:32px; height:32px; border-radius:9999px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
     .rp-toggle:hover { background:var(--rx-s2); color:var(--rx-t); }
     .src-card { background:var(--rx-s1); border:1px solid var(--rx-line); border-radius:12px; }
+    .src-card { flex-wrap:wrap; align-items:center; }
+    .src-card .src-card-actions { display:flex; flex-basis:100%; gap:6px; }
+    .src-act-btn { border-color:var(--rx-line2); border-radius:8px; padding:4px 9px; }
     .src-card:hover { background:var(--rx-s2); border-color:var(--rx-line2); }
     .src-card-icon { color:var(--rx-acc); display:inline-flex; align-items:center; }
     .src-card-name { color:var(--rx-t); }
@@ -1282,7 +1285,7 @@
   <aside class="left-panel" id="leftPanel">
 
     <div class="lp-header">
-      <img class="lp-logo" src="/static/Agentic-rag-logo.png" alt="AIVA Logo"/>
+      <img class="lp-logo" src="/static/aiva-ai-logo.png" alt="AIVA logo"/>
       <div class="brand-text">
         <strong>AIVA RAG</strong>
         <span>Notebook Intelligence</span>
@@ -1325,7 +1328,7 @@
 
   <!-- hidden file picker -->
   <input type="file" id="fileInput" multiple
-    accept=".pdf,.pptx,.ppt,.docx,.doc,.txt,.md,.markdown,.xlsx,.xls"
+    accept=".pdf,.pptx,.docx,.txt,.md,.csv,.xlsx"
     onchange="handleFiles(event)"/>
 
   <!-- ══════════════════ CENTER PANEL ══════════════════ -->
@@ -1518,6 +1521,7 @@ function statusBadge(nb) {
   const st = nb.index_status || (nb.is_indexed ? 'indexed' : 'pending');
   if (st === 'indexed')  return { label: '✓ Indexed',  cls: 'badge-indexed',  spin: false };
   if (st === 'indexing') return { label: '⟳ Indexing', cls: 'badge-indexing', spin: true  };
+  if (st === 'no_text')  return { label: 'No text', cls: 'badge-pending', spin: false };
   if (st === 'failed')   return { label: '✕ Failed',   cls: 'badge-failed',   spin: false };
   return                        { label: '— Pending',  cls: 'badge-pending',  spin: false };
 }
@@ -1660,6 +1664,7 @@ function renderRight() {
 
   const sources  = nb.sources || [];
   const binfo    = statusBadge(nb);
+  const hqBtn = `<button class="btn-rp-add" onclick="openHqFiles('${activeNbId}')"><span>＋</span> Add from HQ</button>`;
   title.textContent = nb.name;
   count.textContent = sources.length;
 
@@ -1671,7 +1676,7 @@ function renderRight() {
       </div>
       <button class="btn-rp-add" onclick="triggerUploadFor('${activeNbId}',event)">
         <span>＋</span> Add sources
-      </button>`;
+      </button>` + hqBtn;
     return;
   }
 
@@ -1681,11 +1686,6 @@ function renderRight() {
       <span onclick="clearAllSources()" style="color:var(--danger); cursor:pointer; font-weight:500;">✕ Clear all</span>
     </div>
   `;
-  if (binfo.spin) {
-    html += `<div class="nb-indexing" style="margin-bottom:8px;">
-               <div class="spin"></div> Indexing sources — please wait…
-             </div>`;
-  }
   if (nb.index_status === 'failed') {
     const err = nb.index_error ? esc(nb.index_error.slice(0, 120)) : 'Unknown error';
     html += `<div style="font-size:11px;color:var(--danger);background:rgba(255,90,101,.07);
@@ -1705,16 +1705,17 @@ function renderRight() {
 
     const safeIdx = sources.indexOf(s);
     html += `
-      <div class="src-card" style="display: flex; align-items: center; gap: 8px;">
+      <div class="src-card">
         <input type="checkbox" class="src-checkbox" data-name="${esc(name)}" ${isChecked} onchange="toggleFileSelection(this)" style="cursor: pointer; width: 15px; height: 15px; accent-color: #00C070; margin-left: 4px; flex-shrink: 0;">
         <div class="src-card-icon">${icon}</div>
         <div class="src-card-info" style="flex: 1; min-width: 0;">
-          <div class="src-card-name" title="${esc(name)}">${esc(name.length > 24 ? name.slice(0,24)+'…' : name)}</div>
+          <div class="src-card-name" title="${esc(name)}">${esc(name)}</div>
           <div class="src-card-meta">${ext} &nbsp;${badge}</div>
         </div>
         <div class="src-card-actions">
-          ${isFile && /\.(docx|txt|md|csv)$/i.test(name) ? `<button class="src-act-btn" title="Edit file" onclick="openSourceEditor('${activeNbId}',${safeIdx},event)">✏️ Edit</button>` : ''}
-          ${isFile ? `<button class="src-act-btn" title="Replace file" onclick="replaceSource('${activeNbId}',${safeIdx},event)">↺ Replace</button>` : ''}
+          ${isFile ? `<button class="src-act-btn" title="Preview" onclick="openPreview('${activeNbId}',${safeIdx})">Preview</button>` : ''}
+          ${isFile && /\.(docx|txt|md|csv)$/i.test(name) ? `<button class="src-act-btn" title="Edit file" onclick="openSourceEditor('${activeNbId}',${safeIdx},event)">Edit</button>` : ''}
+          ${isFile ? `<button class="src-act-btn" title="Replace file" onclick="replaceSource('${activeNbId}',${safeIdx},event)">Replace</button>` : ''}
           <button class="src-act-btn danger" title="Remove source" onclick="removeSource('${activeNbId}',${safeIdx},event)">✕</button>
         </div>
       </div>`;
@@ -1722,7 +1723,7 @@ function renderRight() {
 
   html += `<button class="btn-rp-add" onclick="triggerUploadFor('${activeNbId}',event)">
              <span>＋</span> Add more sources
-           </button>`;
+           </button>` + hqBtn;
   body.innerHTML = html;
 }
 
@@ -1780,7 +1781,7 @@ let _replaceNbId = null, _replaceIdx = null;
 (function() {
   const inp = document.createElement('input');
   inp.type = 'file'; inp.id = 'replaceFileInput'; inp.style.display = 'none';
-  inp.accept = '.pdf,.pptx,.docx,.doc,.txt,.md,.csv,.xlsx,.xls';
+  inp.accept = '.pdf,.pptx,.docx,.txt,.md,.csv,.xlsx';
   inp.onchange = async function() {
     const file = inp.files[0];
     if (!file || _replaceNbId === null || _replaceIdx === null) return;
@@ -1918,6 +1919,7 @@ async function deleteNb(id, e) {
 //  File upload
 // ─────────────────────────────────────────────
 function triggerUpload() {
+  if (!activeNbId) { toast('Open or create a notebook first, then add files to it.'); return; }
   uploadTargetId = activeNbId;
   document.getElementById('fileInput').value = '';
   document.getElementById('fileInput').click();
@@ -1934,25 +1936,20 @@ async function handleFiles(e) {
   const files = Array.from(e.target.files);
   if (!files.length) return;
   const tid = uploadTargetId;
+  if (!tid) return;
 
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
-    if (tid) {
-      uploadProgress[tid] = { i: i + 1, n: files.length, pct: 0 };
-      refreshNbStatus(tid);
-      await uploadToNotebook(file, tid);
-    } else {
-      await uploadGeneral(file);
-    }
+    uploadProgress[tid] = { i: i + 1, n: files.length, pct: 0 };
+    refreshNbStatus(tid);
+    await uploadToNotebook(file, tid);
   }
-  if (tid) delete uploadProgress[tid];
+  delete uploadProgress[tid];
   await loadNotebooks();
   pollIndexStatus();
 }
 
 async function uploadToNotebook(file, nbId) {
-  const nb = notebooks.find(n => n.id === nbId);
-  sysMsg(`Uploading "${file.name}" to "${nb?.name}"…`);
   try {
     const fd = new FormData();
     fd.append('file', file);
@@ -1974,23 +1971,8 @@ async function uploadToNotebook(file, nbId) {
       xhr.send(fd);
     });
     if (!ok) throw new Error(d.error || 'Upload failed');
-    sysMsg(`✅ "${file.name}" added — indexing in background`);
   } catch(ex) {
-    sysMsg(`⚠️ Upload failed: ${ex.message}`);
-  }
-}
-
-async function uploadGeneral(file) {
-  sysMsg(`Uploading "${file.name}"…`);
-  try {
-    const fd = new FormData();
-    fd.append('file', file);
-    const r = await fetch('/api/documents/upload', { method: 'POST', body: fd });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || 'Upload failed');
-    sysMsg(`✅ "${file.name}" uploaded and processed`);
-  } catch(ex) {
-    sysMsg(`⚠️ Upload failed: ${ex.message}`);
+    toast(`"${file.name}" was not uploaded: ${ex.message}`, 8000);
   }
 }
 
@@ -2030,7 +2012,7 @@ function appendMsg(role, html, sources = []) {
   const av = document.createElement('div');
   av.className = 'msg-avatar';
   av.innerHTML = role === 'ai' 
-    ? '<img src="/static/Agentic-rag-circle-logo.png" style="width: 100%; height: 100%; object-fit: contain; border-radius: 50%;">' 
+    ? '<img src="/static/aiva-ai-logo.png" alt="" width="20" height="20">'
     : 'A';
 
   const bub = document.createElement('div');
@@ -2060,7 +2042,7 @@ function showTyping() {
   const msgs = document.getElementById('msgs');
   const row  = document.createElement('div');
   row.className = 'msg-row ai'; row.id = 'typing';
-  row.innerHTML = `<div class="msg-avatar"><img src="/static/Agentic-rag-circle-logo.png" style="width: 100%; height: 100%; object-fit: contain; border-radius: 50%;"></div>
+  row.innerHTML = `<div class="msg-avatar"><img src="/static/aiva-ai-logo.png" alt="" width="20" height="20"></div>
     <div class="bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div>`;
   msgs.appendChild(row); scrollMsgs();
 }
@@ -2267,7 +2249,7 @@ async function pollIndexStatus() {
 
   // Find any notebook that is currently indexing
   const indexing = notebooks.filter(n =>
-    n.index_status === 'indexing' || (!n.is_indexed && n.index_status !== 'failed'));
+    n.index_status === 'indexing' || (!n.is_indexed && !['failed', 'no_text'].includes(n.index_status)));
 
   if (indexing.length === 0) return; // Nothing to poll
 
@@ -2296,7 +2278,7 @@ async function pollIndexStatus() {
 
   // Still indexing? Poll again in 3 s; otherwise stop
   const stillActive = notebooks.some(n =>
-    n.index_status === 'indexing' || (!n.is_indexed && n.index_status !== 'failed'));
+    n.index_status === 'indexing' || (!n.is_indexed && !['failed', 'no_text'].includes(n.index_status)));
   if (stillActive) {
     _pollTimer = setTimeout(pollIndexStatus, 3000);
   }
@@ -2536,6 +2518,160 @@ document.getElementById('srcEditorOverlay').addEventListener('click', function(e
 });
 </script>
 
+<!-- ── Preview and HQ files ─────────────────────────────────── -->
+<style>
+  .pv-tabs button, .pv-btn { font:inherit; font-size:12px; padding:5px 12px; border-radius:9999px; border:1px solid var(--rx-line2); background:none; color:var(--rx-t2); cursor:pointer; }
+  .pv-tabs button[aria-pressed="true"] { background:var(--rx-s2); color:var(--rx-t); }
+  .pv-btn:disabled { opacity:.5; cursor:default; }
+  .pv-body { flex:1; overflow:auto; padding:16px 20px; font-size:14px; line-height:1.6; color:var(--rx-t); overflow-wrap:anywhere; }
+  .pv-body h1, .pv-body h2, .pv-body h3, .pv-body h4 { margin:18px 0 6px; font-size:16px; font-family:inherit; font-style:normal; }
+  .pv-body p, .pv-body ul { margin:0 0 10px; }
+  .pv-body ul { padding-left:20px; }
+  .pv-body table { border-collapse:collapse; display:block; overflow-x:auto; margin:0 0 12px; font-size:13px; }
+  .pv-body td, .pv-body th { border:1px solid var(--rx-line2); padding:4px 8px; text-align:left; }
+  .pv-page { margin:0 0 16px; }
+  .pv-page img { display:block; width:100%; height:auto; border-radius:6px; }
+  .pv-page figcaption { font-size:12px; color:var(--rx-t3); margin-bottom:4px; }
+  .pv-file { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--rx-line); font-size:13px; }
+  .pv-file span { flex:1; min-width:0; }
+</style>
+<div class="src-editor-overlay" id="pvOverlay" role="dialog" aria-modal="true" aria-labelledby="pvTitle" onclick="if(event.target===this)closePreview()">
+  <div class="src-editor-box" style="width:900px;height:88vh">
+    <div class="src-editor-head">
+      <span id="pvTitle"></span>
+      <div class="pv-tabs" id="pvTabs" hidden>
+        <button type="button" id="pvTabMd" onclick="pvShow('md')">Markdown</button>
+        <button type="button" id="pvTabPages" onclick="pvShow('pages')">Pages</button>
+      </div>
+      <button type="button" class="pv-btn" id="pvSave" hidden onclick="pvDownload()">Download .md</button>
+      <button type="button" class="src-editor-close" id="pvClose" onclick="closePreview()" aria-label="Close">×</button>
+    </div>
+    <div class="pv-body" id="pvBody" tabindex="0"></div>
+  </div>
+</div>
+<script>
+let _pv = null;
+
+function pvOpen(title) {
+  _pv = {};
+  document.getElementById('pvTitle').textContent = title;
+  document.getElementById('pvTabs').hidden = document.getElementById('pvSave').hidden = true;
+  document.getElementById('pvBody').textContent = 'Loading…';
+  document.getElementById('pvOverlay').classList.add('open');
+  document.getElementById('pvClose').focus();
+  return _pv;
+}
+function closePreview() {
+  _pv = null;
+  document.getElementById('pvOverlay').classList.remove('open');
+  document.getElementById('pvBody').textContent = '';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && _pv) closePreview(); });
+
+// Markdown blocks to HTML. mdToHtml escapes the text, so file content cannot add tags.
+function mdBlocks(text) {
+  const out = [];
+  let para = [], list = [], table = [], fence = null;
+  const flush = () => {
+    if (para.length) out.push('<p>' + mdToHtml(para.join('\n')) + '</p>');
+    if (list.length) out.push('<ul>' + list.map(x => '<li>' + mdToHtml(x) + '</li>').join('') + '</ul>');
+    if (table.length) {
+      const rows = table.filter(r => !/^\|[\s:|-]+\|$/.test(r) || !r.includes('-'))
+        .map(r => r.slice(1, -1).replace(/\\\|/g, '\u0001').split('|').map(c => mdToHtml(c.replace(/\u0001/g, '|').trim())));
+      out.push('<table>' + rows.map((r, i) => '<tr>' + r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join('') + '</tr>').join('') + '</table>');
+    }
+    para = []; list = []; table = [];
+  };
+  for (const line of text.split(/\r?\n/)) {
+    if (fence) {
+      fence.push(line);
+      if (line.startsWith('```')) { out.push(mdToHtml(fence.join('\n'))); fence = null; }
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.*)/), li = line.match(/^\s*[-*]\s+(.*)/);
+    if (line.startsWith('```')) { flush(); fence = [line]; }
+    else if (h) { flush(); const n = Math.min(h[1].length, 4); out.push(`<h${n}>${mdToHtml(h[2])}</h${n}>`); }
+    else if (li) { if (!list.length) flush(); list.push(li[1]); }
+    else if (/^\|.*\|$/.test(line)) { if (!table.length) flush(); table.push(line); }
+    else if (!line.trim()) flush();
+    else { if (list.length || table.length) flush(); para.push(line); }
+  }
+  if (fence) para.push(...fence);
+  flush();
+  return out.join('');
+}
+
+async function openPreview(nbId, idx) {
+  const nb = notebooks.find(n => n.id === nbId);
+  const pv = pvOpen(basename(nb?.sources?.[idx]?.value));
+  pv.base = `/api/agents/${encodeURIComponent(nbId)}/sources/${idx}`;
+  try {
+    const r = await fetch(pv.base + '/markdown');
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Could not open the preview.');
+    if (_pv !== pv) return;   // closed meanwhile
+    Object.assign(pv, d);
+    document.getElementById('pvTabs').hidden = !d.pages;
+    document.getElementById('pvSave').hidden = false;
+    pvShow('md');
+  } catch (e) { if (_pv === pv) document.getElementById('pvBody').textContent = e.message; }
+}
+
+function pvShow(tab) {
+  const body = document.getElementById('pvBody');
+  document.getElementById('pvTabMd').setAttribute('aria-pressed', tab === 'md');
+  document.getElementById('pvTabPages').setAttribute('aria-pressed', tab === 'pages');
+  if (tab === 'md') {
+    const LIMIT = 300000, text = _pv.markdown;
+    body.innerHTML = mdBlocks(text.slice(0, LIMIT)) || '<p>No text was found in this file.</p>';
+    if (text.length > LIMIT) body.insertAdjacentHTML('beforeend', '<p><em>The preview stops here. Download the .md file for the rest.</em></p>');
+  } else {
+    body.innerHTML = Array.from({ length: _pv.pages }, (_, i) =>
+      `<figure class="pv-page"><figcaption>Page ${i + 1} of ${_pv.pages}</figcaption><img loading="lazy" alt="Page ${i + 1}" width="1060" height="1500" src="${_pv.base}/pages/${i + 1}"></figure>`).join('');
+  }
+  body.scrollTop = 0;
+}
+
+function pvDownload() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([_pv.markdown], { type: 'text/markdown' }));
+  a.download = _pv.name.replace(/\.[^.]+$/, '') + '.md';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function openHqFiles(nbId) {
+  const pv = pvOpen('Add from HQ');
+  const body = document.getElementById('pvBody');
+  const url = `/api/agents/${encodeURIComponent(nbId)}/hq-files`;
+  try {
+    const r = await fetch(url);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Could not load the files.');
+    if (_pv !== pv) return;
+    body.textContent = d.files.length ? '' : 'No files have been added in HQ yet.';
+    d.files.forEach(f => {
+      const row = document.createElement('div'); row.className = 'pv-file';
+      const name = document.createElement('span');
+      name.textContent = `${f.name} (${f.size < 1048576 ? Math.ceil(f.size / 1024) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB'})`;
+      const btn = document.createElement('button'); btn.className = 'pv-btn';
+      btn.textContent = f.added ? 'Added' : 'Add'; btn.disabled = f.added;
+      btn.onclick = async () => {
+        btn.disabled = true; btn.textContent = 'Adding…';
+        try {
+          const a = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.name }) });
+          const j = await a.json().catch(() => ({}));
+          if (!a.ok) throw new Error(j.error || 'Could not add the file.');
+          btn.textContent = 'Added';
+          await loadNotebooks(); pollIndexStatus();
+        } catch (e) { btn.disabled = false; btn.textContent = 'Add'; name.textContent = `${f.name}: ${e.message}`; }
+      };
+      row.append(name, btn); body.append(row);
+    });
+  } catch (e) { if (_pv === pv) body.textContent = e.message; }
+}
+</script>
+
 <style>
 #keysModal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:1000}
 #keysModal.open{display:flex}
@@ -2587,7 +2723,8 @@ document.getElementById('srcEditorOverlay').addEventListener('click', function(e
       <div class="row"><button class="pri" onclick="agCreate()">Create token</button></div>
       <div class="msg" id="agMsg"></div>
       <div id="agNew" style="display:none"><label>Copy this now. It is shown once.</label><input id="agTok" readonly onclick="this.select()"/>
-        <p style="margin-top:8px">Set <b>AIVA_URL</b> to this site and <b>AIVA_TOKEN</b> to the token, then run <b>agent_access/aiva_mcp.py</b> as an MCP server. See agent_access/README.md.</p></div>
+        <p style="margin-top:8px">Easiest: add a remote MCP server with the address <b>https://rag.aivafreelancia.in/mcp</b> and the header <b>Authorization: Bearer YOUR_TOKEN</b>.</p>
+        <p>Claude Code: <code>claude mcp add --transport http aiva https://rag.aivafreelancia.in/mcp --header "Authorization: Bearer YOUR_TOKEN"</code></p></div>
       <div id="agList"></div>
     </div>
     </div>

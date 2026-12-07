@@ -47,9 +47,9 @@ def _guarded(fn):
     @functools.wraps(fn)
     def wrapper(*args):
         if not _bucket():
-            return
+            return None
         try:
-            fn(*args)
+            return fn(*args)
         except Exception as e:
             logger.error("S3 %s failed: %s", fn.__name__, e)
             raise S3Error(str(e)) from e
@@ -60,6 +60,28 @@ def _guarded(fn):
 def put(email: str, notebook_id: str, filename: str, data: bytes) -> None:
     ctype = mimetypes.guess_type(filename)[0] or "application/octet-stream"
     _client().put_object(Bucket=_bucket(), Key=_prefix(email, notebook_id) + filename, Body=data, ContentType=ctype)
+
+
+def _user_prefix(email: str) -> str:
+    return _prefix(email, "x")[:-2]
+
+
+@_guarded
+def list_hq_files(email: str):
+    """[{name, size}] of files the user added in HQ (they sit outside any notebook folder)."""
+    prefix = _user_prefix(email)
+    pages = _client().get_paginator("list_objects_v2").paginate(Bucket=_bucket(), Prefix=prefix, Delimiter="/")
+    return [{"name": o["Key"][len(prefix):], "size": o["Size"]}
+            for page in pages for o in page.get("Contents", []) if o["Key"] != prefix]
+
+
+@_guarded
+def get_hq_file(email: str, name: str, max_bytes: int):
+    """The file's bytes, or None if it is larger than max_bytes."""
+    if not name or "/" in name:
+        raise S3Error("Bad name")
+    r = _client().get_object(Bucket=_bucket(), Key=_user_prefix(email) + name)
+    return None if r["ContentLength"] > max_bytes else r["Body"].read()
 
 
 @_guarded
