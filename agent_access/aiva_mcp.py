@@ -6,7 +6,8 @@ Environment:
   AIVA_URL    base URL of the RAG, e.g. https://rag.aivafreelancia.in
   AIVA_TOKEN  an access token made in the AIVA app (Settings > API keys > Agent access)
 
-Tools: aiva_list_notebooks, aiva_search, aiva_add_note. Search returns passages;
+Tools: aiva_list_notebooks, aiva_search, aiva_list_sources, aiva_read_source,
+aiva_add_note. Search returns passages;
 the agent does the reasoning, so no LLM key is needed.
 """
 
@@ -14,6 +15,7 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE = os.environ.get("AIVA_URL", "").rstrip("/")
@@ -36,6 +38,29 @@ TOOLS = [
                 "k": {"type": "integer", "description": "Passages to return, 1-20 (default 6)"},
             },
             "required": ["notebook_id", "query"],
+        },
+    },
+    {
+        "name": "aiva_list_sources",
+        "description": "List the sources (files, URLs, notes) in one AIVA notebook, with their ids.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"notebook_id": {"type": "string"}},
+            "required": ["notebook_id"],
+        },
+    },
+    {
+        "name": "aiva_read_source",
+        "description": "Read the text of one source. Long sources come in parts: if next_offset is not null, call again with it as offset.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "notebook_id": {"type": "string"},
+                "source_id": {"type": "string", "description": "From aiva_list_sources"},
+                "offset": {"type": "integer", "description": "Character to start at (default 0)"},
+                "limit": {"type": "integer", "description": "Characters to return, up to 50000 (default 20000)"},
+            },
+            "required": ["notebook_id", "source_id"],
         },
     },
     {
@@ -82,6 +107,11 @@ def run_tool(name, args):
     if name == "aiva_search":
         return call_api("POST", f"/notebooks/{args['notebook_id']}/search",
                         {"query": args["query"], "k": args.get("k", 6)})
+    if name == "aiva_list_sources":
+        return call_api("GET", f"/notebooks/{args['notebook_id']}/sources")
+    if name == "aiva_read_source":
+        qs = urllib.parse.urlencode({p: args[p] for p in ("offset", "limit") if p in args})
+        return call_api("GET", f"/notebooks/{args['notebook_id']}/sources/{args['source_id']}?{qs}")
     if name == "aiva_add_note":
         return call_api("POST", f"/notebooks/{args['notebook_id']}/notes",
                         {"title": args.get("title", ""), "text": args["text"]})

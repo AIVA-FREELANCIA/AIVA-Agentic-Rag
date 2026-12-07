@@ -247,7 +247,8 @@ def initialize_system():
                     )
                     print(f"✅ Fallback embedding model: {app_config.EMBED_MODEL}")
                 except Exception as e2:
-                    raise Exception(f"Failed to load any embedding model: {e2}")
+                    embedding_model = None
+                    _step_log(f"⚠️  No embedding model, using keyword search: {e2}")
         
         # Initialize LLM via LM Studio's OpenAI-compatible endpoint
         _step_log("Step 2/4: Initializing language model...")

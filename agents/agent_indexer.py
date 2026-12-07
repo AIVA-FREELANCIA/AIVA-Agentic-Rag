@@ -9,8 +9,11 @@ Each agent gets its own subfolder:
 """
 
 import os
+import re
 import json
+import math
 import time
+import shutil
 import logging
 import threading
 from pathlib import Path
@@ -20,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 AGENTS_DIR   = Path(__file__).parent
 INDEXES_DIR  = AGENTS_DIR / "indexes"
+UPLOADS_DIR  = AGENTS_DIR.parent / "agent_uploads"
 
 
 # ── Index-dir helpers ─────────────────────────────────────────────────────────
@@ -58,9 +62,8 @@ def _friendly_error(raw: str) -> str:
 def read_index_status(agent_id: str) -> Dict:
     """Return {"status": "...", "error": ""}. Status: pending|indexing|indexed|failed."""
     status_file = INDEXES_DIR / agent_id / "_status.json"
-    faiss_dir   = INDEXES_DIR / agent_id / "faiss_index"
 
-    if faiss_dir.exists():
+    if agent_is_indexed(agent_id):
         return {"status": "indexed", "error": ""}
     if status_file.exists():
         try:
@@ -150,6 +153,12 @@ def _scrape_url(url: str) -> str:
 
 
 # ── File reading — supports all notebook file types ───────────────────────────
+
+def is_notebook_file(agent_id: str, path: str) -> bool:
+    """True only for files inside this notebook's own upload folder. Source paths
+    can be set by the user, so anything else could expose server files."""
+    return Path(path).resolve().is_relative_to((UPLOADS_DIR / agent_id).resolve())
+
 
 def _read_file(path: str) -> str:
     """
@@ -349,6 +358,9 @@ def index_agent(agent: Dict, embedding_model) -> bool:
             raw   = _scrape_url(sval)
             label = sval
         elif stype == "file":
+            if not is_notebook_file(agent_id, sval):
+                logger.warning(f"[indexer]   Skipping file outside the notebook's uploads: {sval}")
+                continue
             logger.info(f"[indexer]   Reading file: {sval}")
             raw   = _read_file(sval)
             label = Path(sval).name
@@ -372,10 +384,21 @@ def index_agent(agent: Dict, embedding_model) -> bool:
         _write_status(agent_id, "failed", ERR_NO_TEXT)
         return False
 
+    # Saved first: keyword search works from this alone. The old vector index no
+    # longer matches it, so it goes.
+    tmp_path = chunks_path.with_suffix(".tmp")
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(
+            [{"text": t, "meta": m} for t, m in zip(all_texts, all_meta)],
+            f, ensure_ascii=False, indent=2
+        )
+    os.replace(tmp_path, chunks_path)
+    shutil.rmtree(faiss_path, ignore_errors=True)
+
     if embedding_model is None:
-        logger.error(f"[indexer] ❌ No embedding model loaded; cannot index '{agent_id}'")
-        _write_status(agent_id, "failed", ERR_NO_EMBEDDINGS)
-        return False
+        _write_status(agent_id, "indexed")
+        logger.info(f"[indexer] ✅ Agent '{agent_id}' indexed for keyword search: {len(all_texts)} chunks.")
+        return True
 
     try:
         from langchain_community.vectorstores import FAISS
@@ -388,13 +411,6 @@ def index_agent(agent: Dict, embedding_model) -> bool:
         ]
         vectorstore = FAISS.from_documents(docs, embedding_model)
         vectorstore.save_local(str(faiss_path))
-
-        # Save raw chunks for BM25 / keyword fallback
-        with open(chunks_path, "w", encoding="utf-8") as f:
-            json.dump(
-                [{"text": t, "meta": m} for t, m in zip(all_texts, all_meta)],
-                f, ensure_ascii=False, indent=2
-            )
 
         _write_status(agent_id, "indexed")
         logger.info(f"[indexer] ✅ Agent '{agent_id}' indexed: {len(all_texts)} chunks.")
@@ -445,7 +461,52 @@ def load_agent_index(agent_id: str, embedding_model, raise_errors: bool = False)
 
 
 def agent_is_indexed(agent_id: str) -> bool:
-    return (INDEXES_DIR / agent_id / "faiss_index").exists()
+    d = INDEXES_DIR / agent_id
+    return (d / "faiss_index").exists() or (d / "chunks.json").exists()
+
+
+_STOPWORDS = set(
+    "a an and are as at be but by can do does for from has have how i in is it its me my of on or "
+    "that the this to was were what when where which who why will with you your".split()
+)
+
+
+def _tokens(text: str) -> List[str]:
+    return [t for t in re.findall(r"\w+", text.lower()) if t not in _STOPWORDS]
+
+
+def _keyword_search(agent_id: str, query: str, k: int, filter_files: Optional[List[str]]) -> List[Dict]:
+    """BM25 over chunks.json. Score is a distance (lower is better), like FAISS."""
+    path = INDEXES_DIR / agent_id / "chunks.json"
+    if not path.exists():
+        return []
+    chunks = json.loads(path.read_text(encoding="utf-8"))
+    if filter_files is not None:
+        chunks = [c for c in chunks if c["meta"].get("source") in filter_files]
+    terms = set(_tokens(query))
+    docs = [_tokens(c["text"]) for c in chunks]
+    avg_len = sum(map(len, docs)) / len(docs) if docs else 0
+    df = {t: sum(t in d for d in docs) for t in terms}
+    hits = []
+    for c, d in zip(chunks, docs):
+        bm25 = 0.0
+        for t in terms:
+            tf = d.count(t)
+            if tf:
+                idf = math.log(1 + (len(docs) - df[t] + 0.5) / (df[t] + 0.5))
+                bm25 += idf * tf * 2.5 / (tf + 1.5 * (0.25 + 0.75 * len(d) / avg_len))
+        if bm25 > 0:
+            hits.append((bm25, c))
+    hits.sort(key=lambda h: h[0], reverse=True)
+    return [
+        {
+            "text":     c["text"],
+            "source":   c["meta"].get("source", agent_id),
+            "agent_id": agent_id,
+            "score":    1 / (1 + s),
+        }
+        for s, c in hits[:k]
+    ]
 
 
 def search_agent_index(
@@ -467,10 +528,12 @@ def search_agent_index(
     if filter_files is not None and len(filter_files) == 0:
         logger.debug("filter_files is empty list, returning empty results immediately")
         return []
-    vs = load_agent_index(agent_id, embedding_model, raise_errors=raise_errors)
-    if vs is None:
-        return []
     try:
+        vs = None
+        if embedding_model is not None:
+            vs = load_agent_index(agent_id, embedding_model, raise_errors=raise_errors)
+        if vs is None:
+            return _keyword_search(agent_id, query, k, filter_files)
         search_filter = None
         if filter_files is not None:
             search_filter = lambda metadata: metadata.get("source") in filter_files

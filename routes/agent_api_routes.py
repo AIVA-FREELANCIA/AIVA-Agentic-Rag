@@ -3,12 +3,13 @@
 Access for local coding agents.
 
   /api/user/agent-tokens...   (browser session)  create / list / revoke tokens
-  /api/agent/v1/...           (Bearer aiva_...)  list notebooks, search, add a note
+  /api/agent/v1/...           (Bearer aiva_...)  list notebooks, search, read sources, add a note
 
 Search is retrieval only: the agent gets passages back and does the reasoning
 itself, so no LLM call (and no key) is needed on our side.
 """
 
+import hashlib
 import logging
 import time
 from pathlib import Path
@@ -16,7 +17,9 @@ from pathlib import Path
 from flask import Blueprint, g, jsonify, request, session
 from werkzeug.utils import secure_filename
 
-from agents.agent_indexer import agent_is_indexed, search_agent_index
+from agents.agent_indexer import (
+    _read_file, _scrape_url, agent_is_indexed, is_notebook_file, search_agent_index,
+)
 from agents.agent_registry import get_agent_for_owner, list_agents, update_agent
 from app_state import get_agent_manager
 from modules import agent_tokens
@@ -25,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 UPLOADS_DIR = Path(__file__).parent.parent / "agent_uploads"
 MAX_NOTE_BYTES = 200 * 1024
+MAX_READ_CHARS = 50_000
 
 # ── token management (signed-in browser) ─────────────────────────────────────
 
@@ -123,6 +127,54 @@ def search(notebook_id):
             {"source": c["source"], "text": c["text"], "score": round(1 - c.get("score", 0), 3)}
             for c in chunks
         ],
+    })
+
+
+def _sources(nb):
+    """Yield (id, name, source). The id is a hash of the value, so callers never send or see paths."""
+    for s in nb.get("sources", []):
+        value = str(s.get("value", ""))
+        name = Path(value).name if s.get("type") == "file" else value
+        yield hashlib.sha256(value.encode()).hexdigest()[:12], name, s
+
+
+@agent_api_bp.route("/notebooks/<notebook_id>/sources", methods=["GET"])
+def list_sources(notebook_id):
+    nb = _notebook(notebook_id)
+    if not nb:
+        return jsonify({"error": "Notebook not found."}), 404
+    return jsonify({"sources": [
+        {"id": sid, "name": name, "type": s.get("type", "")} for sid, name, s in _sources(nb)
+    ]})
+
+
+@agent_api_bp.route("/notebooks/<notebook_id>/sources/<source_id>", methods=["GET"])
+def read_source(notebook_id, source_id):
+    nb = _notebook(notebook_id)
+    if not nb:
+        return jsonify({"error": "Notebook not found."}), 404
+    match = next(((name, s) for sid, name, s in _sources(nb) if sid == source_id), None)
+    if not match:
+        return jsonify({"error": "Source not found."}), 404
+    name, src = match
+    value = str(src.get("value", ""))
+    if src.get("type") == "url":
+        text = _scrape_url(value)
+    elif src.get("type") == "file" and is_notebook_file(notebook_id, value) and Path(value).is_file():
+        if Path(value).suffix.lower() in (".md", ".markdown"):   # keep the formatting
+            text = Path(value).read_text(encoding="utf-8", errors="ignore")
+        else:
+            text = _read_file(value)
+    else:
+        return jsonify({"error": "Source not found."}), 404
+    offset = max(0, request.args.get("offset", 0, type=int))
+    limit = max(1, min(request.args.get("limit", 20_000, type=int), MAX_READ_CHARS))
+    end = offset + limit
+    return jsonify({
+        "name": name,
+        "text": text[offset:end],
+        "total_chars": len(text),
+        "next_offset": end if end < len(text) else None,
     })
 
 

@@ -97,7 +97,11 @@ def create_agent(
     existing_ids = {a["id"] for a in agents}
     candidate = slug
     counter = 2
-    while candidate in existing_ids:
+    # A deleted notebook leaves its index and uploads on disk; reusing its id
+    # would show them to the new owner.
+    while (candidate in existing_ids
+           or (AGENTS_DIR / "indexes" / candidate).exists()
+           or (AGENTS_DIR.parent / "agent_uploads" / candidate).exists()):
         candidate = f"{slug}_{counter}"
         counter += 1
 

@@ -106,7 +106,8 @@ def health_check():
             _, backend = get_active_llm()
         except Exception:
             backend = "none"
-        embed_model = getattr(app_state.embedding_model, '_model', None) or 'local'
+        embed_model = (getattr(app_state.embedding_model, '_model', None) or 'local'
+                       if app_state.embedding_model is not None else 'none (keyword search)')
         return jsonify({
             'status': 'healthy',
             'initialized': True,
