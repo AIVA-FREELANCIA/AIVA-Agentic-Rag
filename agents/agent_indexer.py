@@ -10,6 +10,7 @@ Each agent gets its own subfolder:
 
 import os
 import re
+import unicodedata
 import json
 import math
 import time
@@ -501,7 +502,12 @@ _STOPWORDS = set(
 
 
 def _tokens(text: str) -> List[str]:
-    return [t for t in re.findall(r"\w+", text.lower()) if t not in _STOPWORDS]
+    # \w leaves out Telugu vowel signs, which would cut words into pieces.
+    # NFC and dropping zero-width (non-)joiners make the same word always match.
+    text = re.sub("[\u200c\u200d]", "", unicodedata.normalize("NFC", text.lower()))
+    tokens = [t for t in re.findall(r"[\w\u0c00-\u0c7f]+", text) if t not in _STOPWORDS]
+    # Telugu adds endings to words, so also match on how a long word starts.
+    return tokens + [t[:6] + "*" for t in tokens if len(t) >= 6 and "\u0c00" <= t[0] <= "\u0c7f"]
 
 
 def _keyword_search(agent_id: str, query: str, k: int, filter_files: Optional[List[str]]) -> List[Dict]:

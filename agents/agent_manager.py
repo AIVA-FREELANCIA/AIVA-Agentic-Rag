@@ -365,7 +365,7 @@ class AgentManager:
         }
 
         def tokens(text: str) -> set:
-            text = re.sub(r'[^a-z0-9\s]', ' ', text.lower())
+            text = re.sub(r'[^a-z0-9\u0c00-\u0c7f\s]', ' ', text.lower())
             return {t for t in text.split() if len(t) > 2 and t not in stopwords}
 
         query_toks = tokens(query)

@@ -31,7 +31,7 @@ _STOPWORDS = {
 
 def _tokenize(text: str) -> set:
     text = text.lower()
-    text = re.sub(r'[^a-z0-9\s]', ' ', text)
+    text = re.sub(r'[^a-z0-9\u0c00-\u0c7f\s]', ' ', text)
     return set(t for t in text.split() if len(t) > 2)
 
 

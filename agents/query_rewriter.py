@@ -64,7 +64,7 @@ _STRATEGY_PATTERNS = {
 
 def _content_words(text: str) -> List[str]:
     """Return meaningful words from text."""
-    words = re.sub(r'[^a-z0-9\s]', ' ', text.lower()).split()
+    words = re.sub(r'[^a-z0-9\u0c00-\u0c7f\s]', ' ', text.lower()).split()
     return [w for w in words if len(w) > 2 and w not in _STOPWORDS]
 
 

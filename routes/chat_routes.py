@@ -209,7 +209,7 @@ def _embed_url(doc_name: str, rel_path: str) -> str:
 
 def _normalize_tokens(text: str) -> set:
     text = (text or "").lower()
-    text = re.sub(r'[^a-z0-9\s]', ' ', text)
+    text = re.sub(r'[^a-z0-9\u0c00-\u0c7f\s]', ' ', text)
     toks = [t for t in text.split() if len(t) > 1]
     return set(toks)
 

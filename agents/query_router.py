@@ -26,7 +26,7 @@ MATCH_THRESHOLD   = 0.15   # very permissive — better to over-retrieve than mi
 
 def _tokenize(text: str) -> List[str]:
     """Lowercase word tokenizer, strips punctuation."""
-    return re.findall(r"[a-z0-9]+", text.lower())
+    return re.findall(r"[a-z0-9\u0c00-\u0c7f]+", text.lower())
 
 
 def _keyword_score(query_tokens: List[str], agent: Dict) -> float:
