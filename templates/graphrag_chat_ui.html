@@ -2733,7 +2733,7 @@ async function openHqFiles(nbId) {
 <script>
 // Show the name saved in the AIVA profile, if there is one
 fetch('/api/profile').then(r => r.ok ? r.json() : null).then(d => {
-  if (d && d.details && d.details.p_name) document.querySelector('.u-name').textContent = d.details.p_name;
+  if (d && d.details && d.details.displayName) document.querySelector('.u-name').textContent = d.details.displayName;
 }).catch(() => {});
 let _km = null;
 async function kmApi(url, method, body){

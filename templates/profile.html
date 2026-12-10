@@ -36,17 +36,18 @@
 <main>
   <a href="{{ url_for('auth.aiva') }}">&larr; Back to AIVA</a>
   <h1>Your profile</h1>
-  <p>Shared with AIVA HQ and every AIVA product.</p>
+  <p>Your AIVA Account profile: the same one on aivafreelancia.in and every AIVA product.</p>
   <form class="card" id="form">
     <label>Sign-in email <input type="email" value="{{ email }}" readonly/></label>
     <fieldset class="grid" id="fields" hidden>
-      <label>Full name <input name="p_name" maxlength="120" autocomplete="name"/></label>
-      <label>Mobile number <input name="p_phone" type="tel" maxlength="40" autocomplete="tel"/></label>
-      <label>City <input name="p_city" maxlength="80"/></label>
-      <label>Date of birth <input name="p_dob" type="date"/></label>
-      <label>LinkedIn <input name="p_linkedin" maxlength="300"/></label>
-      <label>GitHub <input name="p_github" maxlength="300"/></label>
-      <label>Portfolio <input name="p_portfolio" maxlength="300"/></label>
+      <label>Handle <input name="handle" maxlength="31" autocomplete="username" placeholder="3-30 of a-z, 0-9, _"/></label>
+      <label>Name <input name="displayName" maxlength="60" autocomplete="name"/></label>
+      <label>Mobile number <input name="phone" type="tel" maxlength="60" autocomplete="tel"/></label>
+      <label>Date of birth <input name="dob" type="date"/></label>
+      <label>City <input name="city" maxlength="60"/></label>
+      <label>Country <input name="country" maxlength="60"/></label>
+      <label>Skills <input name="skills" maxlength="900" placeholder="Comma separated"/></label>
+      <label>Bio <input name="bio" maxlength="280"/></label>
     </fieldset>
     <p id="msg" role="status">Loading your profile...</p>
     <button type="submit" id="save" hidden disabled>Save changes</button>

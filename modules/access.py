@@ -2,7 +2,7 @@
 """
 Who may use the site and the agent API.
 
-  AIVA_ALLOWED_EMAILS  comma-separated emails. Unset or empty denies everyone.
+  AIVA_ALLOWED_EMAILS  comma-separated emails, or * for every verified email. Unset or empty denies everyone.
   AIVA_OPEN_ACCESS=1   no email limit, and password sign-in is on. Local use only.
 
 Only an email that Cognito marks as verified counts. It is kept in the session
@@ -21,7 +21,7 @@ def email_allowed(email) -> bool:
         return True
     allowed = {e.strip().lower() for e in os.environ.get("AIVA_ALLOWED_EMAILS", "").split(",")}
     email = str(email or "").strip().lower()
-    return bool(email) and email in allowed
+    return bool(email) and ("*" in allowed or email in allowed)
 
 
 def verified_email(claims: dict) -> str:

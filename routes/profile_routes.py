@@ -1,16 +1,16 @@
 # routes/profile_routes.py
 """
-The user's AIVA profile. HQ is the only store (nothing is kept here).
+The user's AIVA Account profile: the one shared by every AIVA product
+(aivafreelancia.in/profile, AIVA AI, HQ). HQ is the only store (nothing is kept here).
 
   GET   /profile       the page
   GET   /api/profile   read from HQ
   PATCH /api/profile   save changed fields to HQ
 
-Needs HQ_PROFILE_SECRET. HQ is told the verified sign-in email from the session,
-so agent tokens cannot reach this.
+Needs HQ_PROFILE_SECRET. HQ is told the Cognito sub from the verified sign-in in
+the session, so agent tokens cannot reach this, and each user reaches only their own.
 """
 
-import datetime
 import logging
 import os
 
@@ -21,29 +21,39 @@ logger = logging.getLogger(__name__)
 
 profile_bp = Blueprint("profile", __name__)
 
-HQ_URL = "https://hq.aivafreelancia.in/api/wm/aiva-profile"
+HQ_URL = "https://hq.aivafreelancia.in/api/wm/aiva-account-profile"
 UNAVAILABLE = "Profile is unavailable"
-FIELDS = {   # name -> max length
-    "p_name": 120, "p_phone": 40, "p_city": 80, "p_dob": 10,
-    "p_linkedin": 300, "p_github": 300, "p_portfolio": 300,
+TEXT = {   # form field -> max length (HQ checks the rules again)
+    "handle": 31, "displayName": 60, "bio": 280, "city": 60, "country": 60, "phone": 60, "dob": 10,
 }
+
+
+def _sub():
+    uid = str(session.get("aiva_user_id") or "")
+    return uid.split(":", 1)[1] if uid.startswith("cognito:") else ""
+
+
+def _details(profile):
+    p = profile or {}
+    out = {f: str(p.get(f) or "") for f in TEXT}
+    out["skills"] = ", ".join(p.get("skills") or [])
+    return out
 
 
 def _hq(method, changes=None):
     secret = os.environ.get("HQ_PROFILE_SECRET", "").strip()
-    email = session.get("aiva_verified_email", "")
-    if not secret or not email:
+    sub = _sub()
+    if not secret or not sub:
         return jsonify({"error": UNAVAILABLE}), 503
     try:
         r = requests.request(
             method, HQ_URL, json=changes, timeout=5, allow_redirects=False,
-            headers={"Authorization": "Bearer " + secret, "X-Aiva-User-Email": email},
+            headers={"Authorization": "Bearer " + secret, "X-Aiva-User-Sub": sub},
         )
         body = r.json()
         if r.status_code == 200:
-            details = body["details"]
-            return jsonify({"details": {f: str(details.get(f) or "") for f in FIELDS}})
-        if r.status_code == 400 and changes is not None:
+            return jsonify({"details": _details(body.get("profile")), "exists": body.get("profile") is not None})
+        if r.status_code in (400, 409) and changes is not None:
             return jsonify({"error": str(body.get("error") or "Could not save.")[:200]}), 400
         logger.warning("HQ profile answered HTTP %s", r.status_code)
     except Exception as e:   # type only: the message could hold header values
@@ -77,12 +87,13 @@ def save_profile():
         return jsonify({"error": "Nothing to save."}), 400
     changes = {}
     for field, value in data.items():
-        if field not in FIELDS or not isinstance(value, str) or len(value.strip()) > FIELDS[field]:
+        if not isinstance(value, str) or (field not in TEXT and field != "skills"):
             return jsonify({"error": "One of the fields is not valid."}), 400
-        changes[field] = value.strip()
-    if changes.get("p_dob"):
-        try:
-            datetime.datetime.strptime(changes["p_dob"], "%Y-%m-%d")
-        except ValueError:
-            return jsonify({"error": "Enter a valid date of birth."}), 400
+        value = value.strip()
+        if field == "skills":
+            changes["skills"] = [s.strip() for s in value.split(",") if s.strip()]
+        elif len(value) > TEXT[field]:
+            return jsonify({"error": "One of the fields is too long."}), 400
+        else:
+            changes[field] = value.lstrip("@").lower() if field == "handle" else value
     return _hq("PATCH", changes)
