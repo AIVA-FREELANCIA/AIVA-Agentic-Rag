@@ -1315,7 +1315,7 @@
     </ul>
 
     <div class="lp-footer">
-      <a class="user-pill" href="/profile" title="Open your profile">
+      <a class="user-pill" href="/profile" title="Open your profile" onclick="return openProfile(event)">
         <span class="u-avatar">{{ user_initial or 'A' }}</span>
         <span class="u-text"><span class="u-name">{{ user_name or 'AIVA User' }}</span><span class="u-email">{{ user_email }}</span></span>
       </a>
@@ -2802,6 +2802,35 @@ function saveKey(){
 function kmUse(id){kmDo(()=>kmApi('/api/user/llm-keys/active','POST',{provider:id}));}
 function kmDel(id){kmDo(()=>kmApi('/api/user/llm-keys/'+id,'DELETE'));}
 async function kmTest(id){kmMsg('Testing...');try{const j=await kmApi('/api/user/llm-keys/'+id+'/test','POST');kmMsg(j.message);}catch(e){kmMsg(e.message);}}
+</script>
+<style>
+  /* Profile popup: the chat stays visible behind a light, see-through backdrop. */
+  .pf-back { position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.28); }
+  .pf-back[hidden] { display:none; }
+  .pf-box { position:relative; width:min(720px,100%); height:min(640px,calc(100vh - 32px)); border-radius:16px; overflow:hidden; box-shadow:0 24px 64px rgba(0,0,0,.45); }
+  .pf-box iframe { width:100%; height:100%; border:0; display:block; background:transparent; }
+  .pf-x { position:absolute; top:10px; right:10px; z-index:1; width:32px; height:32px; border:0; border-radius:9999px; background:rgba(128,128,128,.25); color:inherit; font-size:18px; line-height:32px; cursor:pointer; }
+</style>
+<div class="pf-back" id="pfBack" hidden onclick="if(event.target===this)closeProfile()">
+  <div class="pf-box" role="dialog" aria-modal="true" aria-label="Your profile">
+    <button class="pf-x" type="button" aria-label="Close" onclick="closeProfile()">&times;</button>
+    <iframe id="pfFrame" title="Your profile"></iframe>
+  </div>
+</div>
+<script>
+function openProfile(e){
+  if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1)) return true; // new tab still opens the page
+  document.getElementById("pfFrame").src = "/profile?embed=1";
+  document.getElementById("pfBack").hidden = false;
+  return false;
+}
+function closeProfile(){
+  document.getElementById("pfBack").hidden = true;
+  document.getElementById("pfFrame").src = "about:blank";
+  fetch("/api/profile").then(r => r.ok ? r.json() : null).then(d => { if (d && d.details && d.details.displayName) document.querySelector(".u-name").textContent = d.details.displayName; }).catch(() => {});
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !document.getElementById("pfBack").hidden) closeProfile(); });
+window.addEventListener("message", e => { if (e.origin === location.origin && e.data === "aiva-profile-close") closeProfile(); });
 </script>
 </body>
 </html>

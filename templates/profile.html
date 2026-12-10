@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"/>
 <script>
   try { document.documentElement.setAttribute('data-theme', localStorage.getItem('aiva-theme') === 'light' ? 'light' : 'dark'); } catch (e) {}
+  if (new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('embed');
 </script>
 <style>
   :root { color-scheme: dark; --bg:#0a0a0a; --s1:#141414; --s2:#1a1a1a; --line:#333; --t:#f5f5f5; --t3:#8a8a8a; --acc:#89aacc; --cta:#fff; --cta-t:#0a0a0a; --bad:#f87171; }
@@ -30,11 +31,14 @@
   #msg { min-height: 20px; margin: 12px 0; }
   #msg.bad { color: var(--bad); }
   [hidden] { display: none !important; }
+  .embed main { padding: 20px 20px 24px; max-width: none; }
+  .embed .back { display: none; }
+  .embed h1 { margin-top: 0; }
 </style>
 </head>
 <body>
 <main>
-  <a href="{{ url_for('auth.aiva') }}">&larr; Back to AIVA</a>
+  <a class="back" href="{{ url_for('auth.aiva') }}">&larr; Back to AIVA</a>
   <h1>Your profile</h1>
   <p>Your AIVA Account profile: the same one on aivafreelancia.in and every AIVA product.</p>
   <form class="card" id="form">
@@ -91,6 +95,7 @@
     $('fields').disabled = false; sync();
   });
   $('retry').addEventListener('click', load);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && parent !== window) parent.postMessage('aiva-profile-close', location.origin); });
   load();
 </script>
 </body>
